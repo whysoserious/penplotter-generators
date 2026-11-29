@@ -20,6 +20,12 @@ together, blown by the wind and laid over a ball or a box — and drawn as it is
 lines behind a fold left out and fatter wherever the cloth turns from the light. Folds,
 pinches, bumps and pins can be put on it by hand, on the sheet.
 
+Or the flat picture can be **thrown onto a landscape of simplex noise**, as by a projector —
+from straight above, from a slanted projector whose shadows are left bare, from a projector
+at a point — or printed on a cloth laid over it; the hills smooth, ridged, billowed or
+pitted, in octaves, drawn out, swirled, terraced, flooded by a sea, sunk at the edges into an
+island, with contour lines in a pen of their own.
+
 ## Running it
 
 No build step and no install — p5.js is bundled in `libraries/`.
@@ -42,7 +48,10 @@ repository root run `python3 -m http.server 8000` and open
    its rod, a flag, washing on a line, a tablecloth over a ball, a sheet over a box, a
    handkerchief picked up by the middle, cloth pushed together, drapery lapping over
    itself, accordion pleats, crumpled paper, a letter folded in three, a scroll, a corner
-   turned over and a twisted ribbon — or set it up in the panel.
+   turned over and a twisted ribbon — five on a landscape of simplex noise: pillows on
+   rolling hills, a slanted projector over mountains, a terraced island with red contour
+   lines, swirled dunes under a projector at a point, stripes on a cloth over craters — or
+   set it up in the panel.
    Each section folds away under its heading.
 2. **Drag** on the sheet to slide the picture under the lines; the **wheel** enlarges it
    about the cursor and <kbd>0</kbd> puts it back. **Shift-drag** (or a right-drag) turns
@@ -52,7 +61,9 @@ repository root run `python3 -m http.server 8000` and open
    <kbd>F</kbd> through the pictures, <kbd>I</kbd> through the inks, <kbd>E</kbd> through
    the echoes; <kbd>X</kbd> switches the cut guides, <kbd>G</kbd> shows the margin, the
    middle and where the cut guides stand, <kbd>R</kbd> rolls a seed, <kbd>[</kbd>
-   <kbd>]</kbd> step it. <kbd>K</kbd> switches the cloth on and off, <kbd>T</kbd> steps
+   <kbd>]</kbd> step it. <kbd>N</kbd> puts a landscape of simplex noise under the picture
+   (and takes it away), <kbd>shift</kbd>+<kbd>N</kbd> makes another one.
+   <kbd>K</kbd> switches the cloth on and off, <kbd>T</kbd> steps
    through the tools for shaping it by hand (see **By hand** below), <kbd>U</kbd> undoes,
    <kbd>Esc</kbd> puts the tool down. Every key and what the mouse does is listed at the
    top of the panel.
@@ -64,8 +75,8 @@ repository root run `python3 -m http.server 8000` and open
    and enlarge the picture under the lines — on the cloth too. The zoom keeps the passes of
    a ribbon as far apart on the paper as before, and works flat or on cloth.
 4. **Download SVG [everything]** writes the sheet, a group per pen; **[one per pen]** a file
-   per pass; a button per layer writes the lines, the echo, the border, the cut guides or
-   the cloth's edge alone. **Download PNG** saves the preview. **Copy link** puts every setting in the
+   per pass; a button per layer writes the lines, the echo, the border, the cut guides,
+   the cloth's edge or the contour lines alone. **Download PNG** saves the preview. **Copy link** puts every setting in the
    clipboard as a URL — all but a loaded photograph, which has to be loaded again.
 
 The paper is any of A0–A5 and B0–B5, either way round, or **custom**. The picture is the
@@ -210,6 +221,54 @@ sets beat against each other: moiré.
 on the flat cloth exactly as before; then the cloth is shaped, and each stroke is carried to
 wherever its place on the cloth went. The cloth is a grid of points over the picture, about
 a millimetre apart, shaped in four steps.
+
+**A landscape of simplex noise.** **Hills** gives the land a height in mm, from its lowest
+valley to its highest hill (0 — no land); the land is 3D simplex noise read in mm from the
+middle of the picture. Tilt the view (**Seen from**, below) to see it — from straight above,
+a picture thrown down from straight above looks just as it did flat. <kbd>N</kbd> puts a
+land 60 mm high under the picture and tilts the view if it was not.
+
+*The picture thrown on it*:
+
+- **from straight above** — every place of the picture lands right under where it was.
+- **from a slanted projector** — far off, its rays parallel, standing at **the projector
+  stands at** (0 over the top of the sheet, 90 the right, 180 the viewer's side) and **that
+  high** over the land. Each place goes along its ray until it meets the land, so the
+  picture slides away from the projector as the land rises, and stretches on slopes it
+  grazes. The far sides of the hills, in its shadow, get none of the picture: the cells of
+  the grid whose rays fell on both sides of a shadow (stretched more than six times) are
+  torn out, and the land in the shadow is kept as a grid of its own that hides what lies
+  behind it but takes no lines. Put the projector on the viewer's side, or most of what is
+  seen is shadow.
+- **from a projector at a point** — the same, but the rays spread from a point **that far**
+  off (in % of the picture's diagonal): nearer is larger.
+- **laid on, as cloth** — the picture is printed on a cloth laid over the land: it keeps
+  its length, so it draws in where the land is steep, like **Crumpled**.
+
+**Shaded by the projector**: with a projector, the shade (under **Light**) is the
+projector's light — the land turned from it or grazed by it gets less of the picture and
+its lines swell — instead of the lamp's.
+
+The noise: **hill to hill** in mm; **its noise** — **smooth** rolling hills, **ridged**
+mountain crests (1 − |n|, squared), **billowed** round heaps with creases between (|n|) or
+**pitted**, the same upside down, craters; **octaves** of finer hills on the hills, each
+**finer** by a factor (lacunarity) and **as high** by a share (gain). **Peaks** above 0
+sharpens the peaks over flat valleys, below 0 rounds the tops over narrow gorges.
+**Terraces** cuts the height into so many level steps, each with a **slope** taking a share
+of it (0 — sheer cliffs). **Swirled** pushes the noise about by noise of its own, with
+swirls a share of a hill across; **drawn out** stretches the hills into long ridges running
+at an angle; **slid across** and **down** move the land under the picture; **further
+through the noise** takes a slice deeper in the third dimension, so the land changes slowly,
+as from frame to frame; **which land** is its own seed, apart from the picture's. **A flat
+sea** floods the valleys up to a height (−100 — none), and **sinking at the edges** lowers
+the land towards the edge of the picture, over a share of half its short side — an island.
+
+**Contour lines** draws the land's level lines at so many heights, evenly between its lowest
+and its highest, on the land as it is seen (hidden behind hills like everything else), in a
+pen and a layer of their own.
+
+The land is part of the cloth: everything below — folds, crumpling, bending, hanging, the
+view, light and what shows — goes on working on top of it.
 
 **Folds.** Across a set of folds the slope of the cloth swings to and fro, and the cloth is
 wound out of that slope step by step — so it keeps its length: where it climbs it is drawn

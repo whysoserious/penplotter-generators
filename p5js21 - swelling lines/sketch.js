@@ -74,8 +74,9 @@ const LAYERS = [
   { id: 'border', label: 'border',     pen: 'borderPen' },
   { id: 'guides', label: 'cut guides', pen: 'linePen' },
   { id: 'cloth-edge', label: 'cloth edge', pen: 'edgePen' },
+  { id: 'contours', label: 'contour lines', pen: 'contourPen' },
 ];
-const L_LINES = 0, L_ECHO = 1, L_BORDER = 2, L_GUIDES = 3, L_EDGE = 4;
+const L_LINES = 0, L_ECHO = 1, L_BORDER = 2, L_GUIDES = 3, L_EDGE = 4, L_CONTOUR = 5;
 
 const MAX_STROKES    = 400_000;
 const BUSY_STROKES   = 40_000;
@@ -288,6 +289,34 @@ const settings = {
   clothHand: '',        // what was shaped by hand on the sheet
   handScale: 100,       // % — how deep all of that is
 
+  // a landscape of simplex noise under the cloth, the flat picture thrown onto it
+  terrain: 0,           // mm from its lowest valley to its highest hill; 0 — none
+  terrainHow: 'from straight above',
+  projAngle: 160,       // ° — where the projector stands: 0 over the top of the sheet, 90 the right, 180 the viewer's side
+  projHigh: 45,         // ° over the land
+  projDist: 120,        // % of the picture's diagonal — a projector at a point stands so far off
+  projLight: true,      // the shade is the projector's light, not the lamp's
+  terrainScale: 90,     // mm — a hill and its valley
+  terrainOctaves: 4,
+  terrainLacunarity: 2, // × finer, each octave
+  terrainGain: 50,      // % as high, each octave
+  terrainKind: 'smooth',
+  terrainPeak: 0,       // % — above 0 sharp peaks over flat valleys, below 0 round tops over gorges
+  terrainSteps: 0,      // terraces; 0 — none
+  terrainStepSoft: 25,  // % of a terrace given to its slope
+  terrainWarp: 0,       // % — the noise pushed about by noise of its own
+  terrainWarpScale: 150, // % of the hill size, that noise's lumps
+  terrainStretch: 100,  // % — over 100 the hills drawn out into long ridges
+  terrainAngle: 0,      // ° the ridges run at
+  terrainX: 0,          // mm — the land slid under the picture
+  terrainY: 0,
+  terrainTime: 0,       // a slice further through the noise: the land changes slowly
+  terrainSeed: 1,
+  terrainSea: -100,     // % — a flat sea at this height; −100 — none
+  terrainEdge: 0,       // % of half the short side over which the land sinks at the edges
+  contours: 0,          // contour lines at so many heights; 0 — none
+  contourPen: 2,
+
   // output
   optimiseOrder: true,
   liveUpdate: true,
@@ -398,6 +427,28 @@ const SCENES = [
   { label: 'Cloth — a ribbon twisted, its back in red', s: {
       cloth: true, twist: 150, viewTilt: 25, clothBack: 'other pen', echo: 'none',
       clothEdge: 'hem and folds' } },
+  { label: 'Land — pillows thrown on rolling simplex hills', s: {
+      cloth: true, terrain: 70, terrainScale: 110, terrainOctaves: 4, viewTilt: 52,
+      perspective: 25, shade: 90, lightFrom: -60, lightHigh: 35, echo: 'none', pitch: 3 } },
+  { label: 'Land — a slanted projector over ridged mountains, shadows bare', s: {
+      cloth: true, terrain: 90, terrainHow: 'from a slanted projector', terrainKind: 'ridged',
+      terrainScale: 160, terrainOctaves: 4, terrainGain: 45, terrainPeak: 10, projAngle: 155,
+      projHigh: 30, viewTilt: 48, viewTurn: 0, perspective: 30, shade: 60, angle: 90,
+      echo: 'none', clothEdge: 'hem' } },
+  { label: 'Land — a terraced island, red contour lines', s: {
+      cloth: true, terrain: 80, terrainScale: 150, terrainOctaves: 3, terrainSteps: 7,
+      terrainStepSoft: 30, terrainEdge: 35, terrainSea: -70, contours: 14, contourPen: 2,
+      viewTilt: 55, viewTurn: 20, perspective: 20, shade: 70, echo: 'none', source: 'blobs',
+      pitch: 3.2 } },
+  { label: 'Land — swirled dunes from a projector at a point', s: {
+      cloth: true, terrain: 45, terrainHow: 'from a projector at a point', terrainScale: 80,
+      terrainKind: 'billowed', terrainOctaves: 3, terrainWarp: 120, terrainStretch: 260,
+      terrainAngle: 15, projAngle: -150, projHigh: 40, projDist: 90, viewTilt: 50,
+      perspective: 35, shade: 80, source: 'ripples', echo: 'none', pitch: 3 } },
+  { label: 'Land — stripes on a cloth laid over craters', s: {
+      cloth: true, terrain: 40, terrainHow: 'laid on, as cloth', terrainKind: 'pitted',
+      terrainScale: 90, terrainOctaves: 2, viewTilt: 45, perspective: 25, shade: 100,
+      hollows: 40, source: 'even', evenTone: 40, angle: 90, echo: 'none', clothEdge: 'hem' } },
   { label: 'Your photo, through upright bars — black runs together', s: {
       source: 'photo', pitch: 2.2, thin: 8, wide: 102, curve: 125, echo: 'none', contrast: 15,
       soften: 0.6, minPiece: 1.2 } },
@@ -1854,6 +1905,10 @@ const CRUMPLES     = ['facets', 'creased', 'soft'];
 const CREASES      = ['random', 'letter', 'grid'];
 const CLOTH_BACKS  = ['printed through', 'bare', 'other pen'];
 const CLOTH_EDGES  = ['none', 'hem', 'hem and folds'];
+const TERRAIN_HOW  = ['from straight above', 'from a slanted projector', 'from a projector at a point',
+                      'laid on, as cloth'];
+const TERRAIN_KINDS = ['smooth', 'ridged', 'billowed', 'pitted'];
+const TEAR_AT      = 6;           // a cell of the land stretched more than so many times is a shadow
 const CLOTH_TOOLS  = ['off', 'fold', 'pinch', 'bump', 'pin', 'erase'];
 // what each tool is called in the lists, and what it does on the cloth
 const CLOTH_TOOL_NAMES = {
@@ -1882,6 +1937,12 @@ function shapeKey() {
     at(s.bow, ['bow', 'bowAngle']), at(s.curl, ['curl', 'curlAngle', 'curlSize']),
     at(s.twist, ['twist', 'twistAngle']),
     s.clothHand, at(HAND.some(h => h.t !== 'n'), ['handScale']),
+    at(s.terrain !== 0, ['terrain', 'terrainHow', 'terrainScale', 'terrainOctaves', 'terrainLacunarity',
+      'terrainGain', 'terrainKind', 'terrainPeak', 'terrainSteps', 'terrainStepSoft', 'terrainWarp',
+      'terrainWarpScale', 'terrainStretch', 'terrainAngle', 'terrainX', 'terrainY', 'terrainTime',
+      'terrainSeed', 'terrainSea', 'terrainEdge']),
+    at(s.terrain !== 0 && /projector/.test(s.terrainHow), ['projAngle', 'projHigh']),
+    at(s.terrain !== 0 && s.terrainHow === 'from a projector at a point', ['projDist']),
     at(hangWanted(), ['gravity', 'stiffness', 'simTime', 'simRes', 'hangFrom', 'squeeze', 'wind']),
     at(hangWanted() && s.gravity !== 'none', ['weight']),
     at(hangWanted() && s.hangFrom !== 'nothing', ['gather']),
@@ -1895,7 +1956,8 @@ function seenKey() {
   const s = settings;
   return ['viewTilt', 'viewTurn', 'viewSide', 'perspective', 'clothFit', 'clothZoom', 'clothX',
           'clothY', 'shade', 'lightFrom', 'lightHigh', 'hollows'].map(k => s[k]).join('|') +
-    (s.hollows ? '|' + s.foldLen : '');
+    (projLit(s) ? '|p' + s.projDist : '') +
+    (s.hollows ? '|' + s.foldLen + '|' + (s.terrain ? s.terrainScale : '') : '');
 }
 const SHAPES_KEPT = 6;       // shapes kept, so going back to one is instant
 
@@ -1988,7 +2050,7 @@ function shapeKeep(sh, key) {
 
 function shapeIsSlow() {
   const s = settings;
-  return hangWanted() || s.crumple > 0 || s.creases > 0 || (s.handScale > 0 && HAND.some(h => h.t !== 'n'));
+  return hangWanted() || s.terrain !== 0 || s.crumple > 0 || s.creases > 0 || (s.handScale > 0 && HAND.some(h => h.t !== 'n'));
 }
 
 // The worker that shapes the cloth: the very functions of this page that make a shape, sent
@@ -2000,10 +2062,12 @@ let STAND_IN = null;         // while a drag lasts, the newest coarse shape the 
 function shaperSource() {
   const fns = [clamp, rad, mulberry32, rng, hash01, fade3, grad3, makePerlin3, ensureNoise,
                hangWanted, shapeCloth, foldSet, facetAt, clothRelief, relaxCloth, rollCloth,
-               bendCloth, catmull, fineAt, hangCloth, clothWasm, clothWasmFor, levelOrder];
+               bendCloth, catmull, fineAt, hangCloth, clothWasm, clothWasmFor, levelOrder,
+               makeSimplex3, terrainMaker, projectTerrain, terrainRigid];
   return `let settings = null, area = null, HAND = [], SEED_MIX = 0, NZ = null, NZW = null, nzSeedNow = null;
 let CLOTH_WASM = undefined;
-const CLOTH_CELLS = ${CLOTH_CELLS}, CLOTH_RELAX = ${CLOTH_RELAX};
+const CLOTH_CELLS = ${CLOTH_CELLS}, CLOTH_RELAX = ${CLOTH_RELAX}, TEAR_AT = ${TEAR_AT};
+const TERRAIN_KINDS = ${JSON.stringify(TERRAIN_KINDS)};
 ${fns.map(f => f.toString()).join('\n\n')}
 onmessage = e => {
   const m = e.data;
@@ -2134,6 +2198,8 @@ function shapeCloth(coarse) {
     for (let k = 0; k < N; k++) PZ[k] += H[k];
     relaxCloth(PX, PY, PZ, nx, ny, hx, hy, coarse ? CLOTH_RELAX / 3 : CLOTH_RELAX);
   }
+
+  if (s.terrain && s.terrainHow !== 'laid on, as cloth') projectTerrain(C, PX, PY, PZ);
 
   bendCloth(PX, PY, PZ);
 
@@ -2314,6 +2380,20 @@ function clothRelief(C, H) {
     });
   }
 
+  if (s.terrain && s.terrainHow === 'laid on, as cloth') {
+    // the land under the cloth, and the cloth laid over it: drawn in where the land is steep
+    any = true;
+    const T = terrainMaker(s), TH = new Float32Array(N);
+    for (let j = 0; j < ny; j++) {
+      const y = A.y0 + j * hy - C.cv;
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i, h = T(A.x0 + i * hx - C.cu, y);
+        TH[k] = h; H[k] += h;
+      }
+    }
+    C.TH = TH;
+  }
+
   const K = clamp(s.handScale, 0, 1000) / 100;
   for (const h of HAND) {
     if (h.t === 'n' || !K) continue;
@@ -2405,6 +2485,213 @@ function relaxCloth(PX, PY, PZ, nx, ny, hx, hy, rounds) {
       PX[a] += dx * c; PY[a] += dy * c; PX[b] -= dx * c; PY[b] -= dy * c;
     }
   }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////
+// A landscape of simplex noise
+//
+// Hills and valleys of simplex noise in octaves — smooth, ridged like mountains, billowed
+// like clouds or pitted — drawn out into ridges, pushed about by more noise, sharpened,
+// cut into terraces, flooded by a flat sea and sunk at the edges. The flat picture is
+// thrown onto it as by a projector: from straight above, so every place of the picture
+// lands right under where it was; from a projector standing slanted, far off, so the land
+// pushes the picture away from it as it rises, and the far sides of the hills, in its
+// shadow, get none of it; from a projector at a point, its rays spreading. Or the picture
+// is printed on a cloth laid over the land, which draws in where the land is steep.
+
+// Simplex noise in three dimensions, seeded; about −1 … 1.
+function makeSimplex3(seed) {
+  const rnd = mulberry32(seed), p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1)), t = p[i];
+    p[i] = p[j]; p[j] = t;
+  }
+  const P = new Uint8Array(512), Q = new Uint8Array(512);
+  for (let i = 0; i < 512; i++) { P[i] = p[i & 255]; Q[i] = (P[i] % 12) * 3; }
+  const G = new Float64Array([1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 0, 1, 0, 1, -1, 0, 1,
+                              1, 0, -1, -1, 0, -1, 0, 1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1]);
+  const F3 = 1 / 3, G3 = 1 / 6;
+  return function (x, y, z) {
+    const sk = (x + y + z) * F3;
+    const i = Math.floor(x + sk), j = Math.floor(y + sk), k = Math.floor(z + sk);
+    const t = (i + j + k) * G3;
+    const x0 = x - i + t, y0 = y - j + t, z0 = z - k + t;
+    let i1, j1, k1, i2, j2, k2;
+    if (x0 >= y0) {
+      if (y0 >= z0)      { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+      else if (x0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 0; k2 = 1; }
+      else               { i1 = 0; j1 = 0; k1 = 1; i2 = 1; j2 = 0; k2 = 1; }
+    } else {
+      if (y0 < z0)       { i1 = 0; j1 = 0; k1 = 1; i2 = 0; j2 = 1; k2 = 1; }
+      else if (x0 < z0)  { i1 = 0; j1 = 1; k1 = 0; i2 = 0; j2 = 1; k2 = 1; }
+      else               { i1 = 0; j1 = 1; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+    }
+    const x1 = x0 - i1 + G3, y1 = y0 - j1 + G3, z1 = z0 - k1 + G3;
+    const x2 = x0 - i2 + 2 * G3, y2 = y0 - j2 + 2 * G3, z2 = z0 - k2 + 2 * G3;
+    const x3 = x0 - 1 + 3 * G3, y3 = y0 - 1 + 3 * G3, z3 = z0 - 1 + 3 * G3;
+    const ii = i & 255, jj = j & 255, kk = k & 255;
+    let n = 0, c, g;
+    c = 0.6 - x0 * x0 - y0 * y0 - z0 * z0;
+    if (c > 0) { g = Q[ii + P[jj + P[kk]]]; c *= c; n += c * c * (G[g] * x0 + G[g + 1] * y0 + G[g + 2] * z0); }
+    c = 0.6 - x1 * x1 - y1 * y1 - z1 * z1;
+    if (c > 0) { g = Q[ii + i1 + P[jj + j1 + P[kk + k1]]]; c *= c; n += c * c * (G[g] * x1 + G[g + 1] * y1 + G[g + 2] * z1); }
+    c = 0.6 - x2 * x2 - y2 * y2 - z2 * z2;
+    if (c > 0) { g = Q[ii + i2 + P[jj + j2 + P[kk + k2]]]; c *= c; n += c * c * (G[g] * x2 + G[g + 1] * y2 + G[g + 2] * z2); }
+    c = 0.6 - x3 * x3 - y3 * y3 - z3 * z3;
+    if (c > 0) { g = Q[ii + 1 + P[jj + 1 + P[kk + 1]]]; c *= c; n += c * c * (G[g] * x3 + G[g + 1] * y3 + G[g + 2] * z3); }
+    return 32 * n;
+  };
+}
+
+// The height of the land in mm at (x, y), in mm from the middle of the picture. Never more
+// than half the height asked for, up or down.
+function terrainMaker(s) {
+  const nz = makeSimplex3((Math.round(s.terrainSeed) | 0) * 9973 + 4243);
+  const S = Math.max(1, s.terrainScale), oct = clamp(Math.round(s.terrainOctaves), 1, 8);
+  const lac = clamp(s.terrainLacunarity, 1.1, 4), gain = clamp(s.terrainGain, 5, 95) / 100;
+  const st = clamp(s.terrainStretch, 10, 1000) / 100, an = rad(s.terrainAngle);
+  const ca = Math.cos(an), sa = Math.sin(an);
+  const warp = s.terrainWarp / 100, ws = 1 / Math.max(0.05, s.terrainWarpScale / 100);
+  const kind = TERRAIN_KINDS.indexOf(s.terrainKind), tz = s.terrainTime;
+  const ox = s.terrainX, oy = s.terrainY;
+  const steps = Math.round(clamp(s.terrainSteps, 0, 60)), soft = clamp(s.terrainStepSoft, 0, 100) / 100;
+  const peak = clamp(s.terrainPeak, -100, 100) / 100;
+  const sea = clamp(s.terrainSea, -100, 100) / 100, sea01 = (sea + 1) / 2;
+  const hw = area.w / 2, hh = area.h / 2, eR = clamp(s.terrainEdge, 0, 100) / 100 * Math.min(hw, hh);
+  const amp = s.terrain / 2;
+  let norm = 0;
+  for (let o = 0, a = 1; o < oct; o++, a *= gain) norm += a;
+  // smooth noise in octaves seldom reaches its bounds: it is stretched so the land does
+  const lift = kind === 0 ? 1.45 : kind === 1 ? 1.1 : 1.2;
+  return (x, y) => {
+    const X = x - ox, Y = y - oy;
+    let u = (X * ca + Y * sa) / (S * st), v = (-X * sa + Y * ca) / S;
+    if (warp) {
+      const wu = nz(u * ws + 31.7, v * ws - 12.1, tz + 5.3), wv = nz(u * ws - 7.9, v * ws + 44.2, tz - 9.1);
+      u += warp * wu; v += warp * wv;
+    }
+    let sum = 0, a = 1, f = 1;
+    for (let o = 0; o < oct; o++) {
+      let n = nz(u * f + o * 19.19, v * f - o * 7.77, tz * f + o * 3.31);
+      if (kind === 1) { const r = 1 - Math.abs(n); n = 2 * r * r - 1; }
+      else if (kind === 2) n = 2 * Math.abs(n) - 1;
+      else if (kind === 3) n = 1 - 2 * Math.abs(n);
+      sum += a * n; a *= gain; f *= lac;
+    }
+    let h = (sum / norm * lift + 1) / 2;
+    h = h < 0 ? 0 : h > 1 ? 1 : h;
+    if (peak > 0) h = Math.pow(h, 1 + 3 * peak);
+    else if (peak < 0) h = 1 - Math.pow(1 - h, 1 - 3 * peak);
+    if (steps) {
+      const q = h * steps, fl = Math.min(steps - 1, Math.floor(q)), fr = q - fl;
+      let e = soft > 0 ? clamp((fr - (1 - soft)) / soft, 0, 1) : 0;
+      e = e * e * (3 - 2 * e);
+      h = (fl + e) / steps;
+    }
+    if (eR > 0) {
+      const d = Math.min(hw - Math.abs(x), hh - Math.abs(y));
+      let w = clamp(d / eR, 0, 1);
+      h *= w * w * (3 - 2 * w);
+    }
+    if (sea > -1 && h < sea01) h = sea01;
+    return amp * (2 * h - 1);
+  };
+}
+
+// Nothing moves the land once the picture is on it: it stays where the projector found it.
+function terrainRigid(s) {
+  return !s.folds && !s.crossFolds && !(s.crumple > 0) && !(s.creases > 0) && !s.bow && !s.curl &&
+    !s.twist && !hangWanted() && !(s.handScale > 0 && HAND.some(h => h.t !== 'n'));
+}
+
+// Every point of the cloth's grid — a place of the flat picture — sent along its ray from
+// the projector until the ray meets the land. A cell stretched past TEAR_AT is one whose
+// rays fell on both sides of a shadow: it is torn out, and the land in the shadow is kept
+// as a grid of its own that hides what lies behind it but takes no lines.
+function projectTerrain(C, PX, PY, PZ) {
+  const s = settings, how = s.terrainHow, T = terrainMaker(s), N = PX.length, { nx, ny } = C;
+  const amp = Math.abs(s.terrain) / 2 + 1e-6, TH = new Float32Array(N);
+  C.TH = TH;
+  if (how === 'from straight above') {
+    for (let k = 0; k < N; k++) { const h = T(PX[k], PY[k]); PZ[k] += h; TH[k] = h; }
+    return;
+  }
+  const az = rad(s.projAngle), el = rad(clamp(s.projHigh, 3, 90));
+  const lx = Math.sin(az) * Math.cos(el), ly = -Math.cos(az) * Math.cos(el), lz = Math.sin(el);
+  const point = how === 'from a projector at a point';
+  const dist = Math.max(Math.hypot(area.w, area.h) * Math.max(0.1, s.projDist / 100), amp * 3 / lz);
+  const Px = lx * dist, Py = ly * dist, Pz = lz * dist;
+  // a step along the ray, over the land, as long as a quarter of its finest lump
+  const fine = Math.min(s.terrainScale, s.terrainScale * s.terrainStretch / 100) /
+    Math.pow(clamp(s.terrainLacunarity, 1.1, 4), clamp(Math.round(s.terrainOctaves), 1, 8) - 1);
+  const step = Math.max(0.25, fine / 4) * (C.coarse ? 2 : 1);
+  const ray = (x0, y0, out) => {
+    let dx = -lx, dy = -ly, dz = -lz;
+    if (point) {
+      dx = x0 - Px; dy = y0 - Py; dz = -Pz;
+      const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+    }
+    // the ray through (x0, y0, 0), from where it is as high as the land can be to as low
+    const a = amp / -dz, n = clamp(Math.ceil(2 * a * Math.hypot(dx, dy) / step), 1, 2000);
+    let tp = -a, t = a;
+    for (let q = 1; q <= n; q++) {
+      const tq = -a + 2 * a * q / n;
+      if (tq * dz - T(x0 + tq * dx, y0 + tq * dy) <= 0) { t = tq; break; }
+      tp = tq;
+    }
+    for (let it = 0; it < 12; it++) {
+      const tm = (tp + t) / 2;
+      if (tm * dz - T(x0 + tm * dx, y0 + tm * dy) <= 0) t = tm; else tp = tm;
+    }
+    out[0] = x0 + t * dx; out[1] = y0 + t * dy; out[2] = t * dz;
+  };
+  const R = [0, 0, 0];
+  for (let k = 0; k < N; k++) {
+    ray(PX[k], PY[k], R);
+    PX[k] = R[0]; PY[k] = R[1]; PZ[k] += R[2]; TH[k] = R[2];
+  }
+  // the cells torn across a shadow
+  const TORN = new Uint8Array((nx - 1) * (ny - 1)), hx = C.hx, hy = C.hy;
+  const len = (a, b) => Math.hypot(PX[b] - PX[a], PY[b] - PY[a], PZ[b] - PZ[a]);
+  let torn = 0;
+  for (let j = 0; j + 1 < ny; j++) {
+    for (let i = 0; i + 1 < nx; i++) {
+      const a = j * nx + i;
+      const r = Math.max(len(a, a + 1) / hx, len(a + nx, a + nx + 1) / hx,
+                         len(a, a + nx) / hy, len(a + 1, a + nx + 1) / hy);
+      if (r > TEAR_AT) { TORN[j * (nx - 1) + i] = 1; torn++; }
+    }
+  }
+  C.TORN = torn ? TORN : null;
+  C.torn = torn;
+  if (!torn || !terrainRigid(s)) return;
+  // the land itself where the picture fell, as a grid that only hides
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let k = 0; k < N; k++) {
+    if (PX[k] < x0) x0 = PX[k];
+    if (PX[k] > x1) x1 = PX[k];
+    if (PY[k] < y0) y0 = PY[k];
+    if (PY[k] > y1) y1 = PY[k];
+  }
+  const h = Math.max(0.3, Math.sqrt((x1 - x0) * (y1 - y0) / (C.coarse ? CLOTH_CELLS / 4 : CLOTH_CELLS)));
+  const ox = Math.max(2, Math.ceil((x1 - x0) / h) + 1), oy = Math.max(2, Math.ceil((y1 - y0) / h) + 1);
+  const OZ = new Float32Array(ox * oy), KEEP = new Uint8Array((ox - 1) * (oy - 1));
+  for (let j = 0; j < oy; j++) for (let i = 0; i < ox; i++) OZ[j * ox + i] = T(x0 + i * h, y0 + j * h);
+  // a cell is kept if its ray goes back up through the picture, a cell inside its edge
+  const ux = C.x0 - C.cu + hx, ux1 = C.x0 + (nx - 1) * hx - C.cu - hx;
+  const vy = C.y0 - C.cv + hy, vy1 = C.y0 + (ny - 1) * hy - C.cv - hy;
+  for (let j = 0; j + 1 < oy; j++) {
+    for (let i = 0; i + 1 < ox; i++) {
+      const x = x0 + (i + 0.5) * h, y = y0 + (j + 0.5) * h;
+      const z = (OZ[j * ox + i] + OZ[j * ox + i + 1] + OZ[(j + 1) * ox + i] + OZ[(j + 1) * ox + i + 1]) / 4;
+      let bx, by;
+      if (point) { const f = Pz / (Pz - z); bx = Px + (x - Px) * f; by = Py + (y - Py) * f; }
+      else { bx = x - z * lx / lz; by = y - z * ly / lz; }
+      KEEP[j * (ox - 1) + i] = bx > ux && bx < ux1 && by > vy && by < vy1 ? 1 : 0;
+    }
+  }
+  C.OCC = { nx: ox, ny: oy, x0, y0, h, OZ, KEEP };
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -3041,6 +3328,22 @@ function viewCloth(C, PX, PY, PZ) {
     SX[k] = cx + (VX[k] - ox) * g; SY[k] = cy + (VY[k] - oy) * g; SD[k] = VZ[k] * g;
   }
   Object.assign(C, { SX, SY, SD, VX, VY, VZ, M, g, ox, oy, cx, cy, dist });
+  // the land in the projector's shadow, seen the same way
+  const O = C.OCC;
+  C.OSX = C.OSY = C.OSD = null;
+  if (O) {
+    const n = O.nx * O.ny, OSX = new Float32Array(n), OSY = new Float32Array(n), OSD = new Float32Array(n);
+    for (let j = 0; j < O.ny; j++) {
+      for (let i = 0; i < O.nx; i++) {
+        const k = j * O.nx + i, x = O.x0 + i * O.h, y = O.y0 + j * O.h, z = O.OZ[k];
+        let vx = M[0] * x + M[1] * y + M[2] * z, vy = M[3] * x + M[4] * y + M[5] * z;
+        const vz = M[6] * x + M[7] * y + M[8] * z;
+        if (dist) { const f = dist / Math.max(dist * 0.05, dist - vz); vx *= f; vy *= f; }
+        OSX[k] = cx + (vx - ox) * g; OSY[k] = cy + (vy - oy) * g; OSD[k] = vz * g;
+      }
+    }
+    Object.assign(C, { OSX, OSY, OSD });
+  }
 }
 
 // Light on the cloth: a point is darker by as much as it is turned further from the light
@@ -3063,7 +3366,29 @@ function shadeCloth(C) {
   const SH = new Float32Array(N);
   const la = rad(s.lightFrom), le = rad(clamp(s.lightHigh, 1, 90));
   const lx = Math.sin(la) * Math.cos(le), ly = -Math.cos(la) * Math.cos(le), lz = Math.sin(le);
-  if (k1) {
+  const proj = projLit(s);
+  if (k1 && proj) {
+    // lit by the projector: the land turned from it, or grazed by it, gets less of the picture
+    const { PX, PY, PZ } = C.shape;
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i, kl = j * nx + Math.max(0, i - 1), kr = j * nx + Math.min(nx - 1, i + 1);
+        const ku = Math.max(0, j - 1) * nx + i, kd = Math.min(ny - 1, j + 1) * nx + i;
+        const ux = PX[kr] - PX[kl], uy = PY[kr] - PY[kl], uz = PZ[kr] - PZ[kl];
+        const vx = PX[kd] - PX[ku], vy = PY[kd] - PY[ku], vz = PZ[kd] - PZ[ku];
+        let n1 = uy * vz - uz * vy, n2 = uz * vx - ux * vz, n3 = ux * vy - uy * vx;
+        const nn = Math.hypot(n1, n2, n3) || 1;
+        if (n3 < 0) { n1 = -n1; n2 = -n2; n3 = -n3; }
+        let ax = proj[0], ay = proj[1], az = proj[2];
+        if (proj[3]) {
+          ax = proj[4] - PX[k]; ay = proj[5] - PY[k]; az = proj[6] - PZ[k];
+          const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
+        }
+        const lit = Math.max(0, (n1 * ax + n2 * ay + n3 * az) / nn);
+        SH[k] = k1 * (az - lit);
+      }
+    }
+  } else if (k1) {
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i, kl = j * nx + Math.max(0, i - 1), kr = j * nx + Math.min(nx - 1, i + 1);
@@ -3080,12 +3405,24 @@ function shadeCloth(C) {
   }
   if (k2) {
     // the cloth round a point: its depth blurred over a few centimetres
-    const r = Math.max(1, Math.round(Math.max(6, s.foldLen * 0.6) / Math.min(C.hx, C.hy)));
+    const near = s.terrain ? Math.min(s.foldLen, s.terrainScale) : s.foldLen;
+    const r = Math.max(1, Math.round(Math.max(6, near * 0.6) / Math.min(C.hx, C.hy)));
     const B = blurGrid(Float32Array.from(VZ), nx, ny, r);
     const depth = Math.max(2, r * Math.min(C.hx, C.hy) * 0.4);
     for (let k = 0; k < N; k++) SH[k] += k2 * clamp((B[k] - VZ[k]) / depth, 0, 1);
   }
   C.SH = SH;
+}
+
+// The projector's light, when the shade is to be its own: which way it comes from, and for
+// a projector at a point where it stands — [lx, ly, lz, point, Px, Py, Pz]; or null.
+function projLit(s) {
+  if (!s.terrain || !s.projLight || !/projector/.test(s.terrainHow)) return null;
+  const az = rad(s.projAngle), el = rad(clamp(s.projHigh, 3, 90));
+  const lx = Math.sin(az) * Math.cos(el), ly = -Math.cos(az) * Math.cos(el), lz = Math.sin(el);
+  if (s.terrainHow !== 'from a projector at a point') return [lx, ly, lz, 0];
+  const dist = Math.max(Math.hypot(area.w, area.h) * Math.max(0.1, s.projDist / 100), Math.abs(s.terrain) / 2 * 3 / lz);
+  return [lx, ly, lz, 1, lx * dist, ly * dist, lz * dist];
 }
 
 // Which part of the cloth is nearest the viewer at every cell of the sheet, and where on
@@ -3109,7 +3446,8 @@ function depthBuffer(C, coarse) {
   const B = new Float32Array(w * h * 4);
   for (let p = 0; p < B.length; p += 4) B[p] = -Infinity;
   // every point of the grid in cells of the buffer, once — each is a corner of six triangles
-  const N = SX.length, GX = new Float64Array(N), GY = new Float64Array(N);
+  const N = SX.length;
+  let GX = new Float64Array(N), GY = new Float64Array(N), DD = SD;
   for (let k = 0; k < N; k++) { GX[k] = (SX[k] - x0) / px - 0.5; GY[k] = (SY[k] - y0) / px - 0.5; }
   const tri = (a, b, c, ua, va, ub, vb, uc, vc, ratio) => {
     const ax = GX[a], ay = GY[a], bx = GX[b], by = GY[b], cx = GX[c], cy = GY[c];
@@ -3118,7 +3456,7 @@ function depthBuffer(C, coarse) {
     const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), i1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx)));
     const j0 = Math.max(0, Math.ceil(Math.min(ay, by, cy))), j1 = Math.min(h - 1, Math.floor(Math.max(ay, by, cy)));
     if (i0 > i1 || j0 > j1) return;
-    const inv = 1 / area2, da = SD[a], db = SD[b], dc = SD[c];
+    const inv = 1 / area2, da = DD[a], db = DD[b], dc = DD[c];
     const e1x = cx - bx, e1y = cy - by, e2x = ax - cx, e2y = ay - cy;
     for (let j = j0; j <= j1; j++) {
       const r1 = e1x * (j - by), r2 = e2x * (j - cy);
@@ -3135,10 +3473,29 @@ function depthBuffer(C, coarse) {
       }
     }
   };
-  const cellArea = hx * hy;
+  // the land in the projector's shadow first, marked as only hiding: the cloth wins over it
+  // wherever the two lie as one
+  const O = C.OCC;
+  if (O && C.OSX) {
+    const cloth = [GX, GY];
+    const n = O.nx * O.ny;
+    GX = new Float64Array(n); GY = new Float64Array(n); DD = C.OSD;
+    for (let k = 0; k < n; k++) { GX[k] = (C.OSX[k] - x0) / px - 0.5; GY[k] = (C.OSY[k] - y0) / px - 0.5; }
+    for (let j = 0; j + 1 < O.ny; j++) {
+      for (let i = 0; i + 1 < O.nx; i++) {
+        if (!O.KEEP[j * (O.nx - 1) + i]) continue;
+        const a = j * O.nx + i;
+        tri(a, a + 1, a + O.nx + 1, 0, 0, 0, 0, 0, 0, -1);
+        tri(a, a + O.nx + 1, a + O.nx, 0, 0, 0, 0, 0, 0, -1);
+      }
+    }
+    [GX, GY] = cloth; DD = SD;
+  }
+  const cellArea = hx * hy, TORN = C.TORN;
   for (let j = 0; j + 1 < ny; j++) {
     const v0 = C.y0 + j * hy, v1 = v0 + hy;
     for (let i = 0; i + 1 < nx; i++) {
+      if (TORN && TORN[j * (nx - 1) + i]) continue;
       const a = j * nx + i, b = a + 1, c = a + nx + 1, d = a + nx;
       const u0 = C.x0 + i * hx, u1 = u0 + hx;
       const scr = Math.abs((SX[c] - SX[a]) * (SY[d] - SY[b]) - (SY[c] - SY[a]) * (SX[d] - SX[b])) / 2;
@@ -3167,7 +3524,10 @@ function clothFast(C, coarse) {
     nx: C.nx, ny: C.ny, x0: C.x0, y0: C.y0, hx: C.hx, hy: C.hy,
     SX: C.SX, SY: C.SY, SD: C.SD, FACE: C.FACE, SH: C.SH,
     XU: J.XU, YU: J.YU, XV: J.XV, YV: J.YV,
-    zx0: Z.x0, zy0: Z.y0, zpx: Z.px, zw: Z.w, zh: Z.h, ZB: Z.B,
+    zx0: Z.x0, zy0: Z.y0, zpx: Z.px, zw: Z.w, zh: Z.h, ZB: Z.B, TORN: C.TORN || null,
+    // how much nearer the land in the shadow must be than a line to hide it: the two are
+    // grids of the same land laid differently
+    occTol: C.OCC ? C.g * (0.25 + 0.35 * C.OCC.h) + 1.5 * Z.px : 0,
     // read every 0.8 of a cell — while a drag lasts twice as far, and not straightened: the
     // points cost less to keep than to weigh
     step: 0.8 * Math.min(C.hx, C.hy) * (coarse ? 2 : 1), tol: coarse ? 0 : SIMPLIFY,
@@ -3223,7 +3583,8 @@ function clothAt(u, v) {
   const ya = Y[o] + (Y[o + 1] - Y[o]) * fa, yb = Y[o + nx] + (Y[o + nx + 1] - Y[o + nx]) * fa;
   const da = D[o] + (D[o + 1] - D[o]) * fa, db = D[o + nx] + (D[o + nx + 1] - D[o + nx]) * fa;
   CM[0] = xa + (xb - xa) * fb; CM[1] = ya + (yb - ya) * fb; CM[2] = da + (db - da) * fb;
-  CM[3] = C.FACE[j * (nx - 1) + i];
+  const c = j * (nx - 1) + i;
+  CM[3] = C.TORN !== null && C.TORN[c] ? 0 : C.FACE[c];
 }
 
 // Whether the place just carried over is the part of the cloth seen there: it is, if it is
@@ -3234,6 +3595,7 @@ function clothSeen(u, v) {
   if (i < 0 || j < 0 || i >= Z.zw || j >= Z.zh) return true;
   const B = Z.ZB, p = (j * Z.zw + i) * 4, d = B[p];
   if (d === -Infinity || CM[2] >= d - 0.05) return true;
+  if (B[p + 3] < 0) return CM[2] >= d - Z.occTol;
   const du = u - B[p + 1], dv = v - B[p + 2], tol = Math.max(0.9, 2.5 * Z.zpx * B[p + 3]);
   return du * du + dv * dv < tol * tol;
 }
@@ -3241,8 +3603,9 @@ function clothSeen(u, v) {
 // 0 — not drawn there; 1 — drawn in its own pen; 2 — in the pen of the back.
 function clothClass(u, v) {
   clothAt(u, v);
+  if (CM[3] === 0) return 0;
   if (CF.hidden && !clothSeen(u, v)) return 0;
-  return CM[3] < 0 && LAY !== L_EDGE ? CF.back : 1;
+  return CM[3] < 0 && LAY !== L_EDGE && LAY !== L_CONTOUR ? CF.back : 1;
 }
 
 let OX = new Float64Array(4096), OY = new Float64Array(4096), ON = 0;
@@ -3335,6 +3698,27 @@ function clothEdges() {
   for (const line of levelLines(F, nx, ny)) {
     const xs = line.map(p => C.x0 + p[0] * C.hx), ys = line.map(p => C.y0 + p[1] * C.hy);
     if (xs.length >= 2) clothEmit(xs, ys, xs.length);
+  }
+}
+
+// Contour lines of the land, at heights evenly between its lowest and its highest, drawn on
+// it as it is seen — the flat sea, where there is one, has none.
+function terrainContours() {
+  const s = settings, n = Math.round(clamp(s.contours, 0, 200));
+  if (!CLOTH || !CLOTH.TH || !n) return;
+  const C = CLOTH, TH = C.TH, N = TH.length;
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < N; k++) { if (TH[k] < lo) lo = TH[k]; if (TH[k] > hi) hi = TH[k]; }
+  if (!(hi - lo > 1e-3)) return;
+  PEN = penIdx(s.contourPen); LAY = L_CONTOUR;
+  const F = new Float64Array(N);
+  for (let q = 0; q < n; q++) {
+    const L = lo + (hi - lo) * (q + 0.5) / n;
+    for (let k = 0; k < N; k++) F[k] = TH[k] - L || 1e-12;
+    for (const line of levelLines(F, C.nx, C.ny)) {
+      const xs = line.map(p => C.x0 + p[0] * C.hx), ys = line.map(p => C.y0 + p[1] * C.hy);
+      if (xs.length >= 2) clothEmit(xs, ys, xs.length);
+    }
   }
 }
 
@@ -3789,7 +4173,7 @@ function pushPoly(xs, ys, n) {
 // On cloth the lines and the cloth's edge are carried onto it first.
 // Flat and zoomed, the lines are carried to where the zoom puts them.
 function emit(xs, ys, n) {
-  if (CLOTH && (LAY === L_LINES || LAY === L_ECHO || LAY === L_EDGE)) clothEmit(xs, ys, n);
+  if (CLOTH && (LAY === L_LINES || LAY === L_ECHO || LAY === L_EDGE || LAY === L_CONTOUR)) clothEmit(xs, ys, n);
   else if (FLATZ && (LAY === L_LINES || LAY === L_ECHO)) {
     const Z = FLATZ;
     ON = 0;
@@ -3909,6 +4293,7 @@ function buildShapes() {
     }).lines;
   }
   clothEdges();
+  terrainContours();
   borderLines();
   cropMarkDots();
 
@@ -4663,6 +5048,16 @@ function attachKeys() {
       case '0': resetView(); break;
       case 'x': case 'X': s.cropMarks = !s.cropMarks; refreshControls(); update(); break;
       case 'k': case 'K': s.cloth = !s.cloth; refreshControls(); update(); setClothTool(clothTool); break;
+      case 'n':
+        if (s.terrain && s.cloth) s.terrain = 0;
+        else {
+          s.cloth = true;
+          if (!s.terrain) s.terrain = 60;
+          if (!s.viewTilt && !s.viewSide) s.viewTilt = 50;
+        }
+        refreshControls(); update(); setClothTool(clothTool);
+        break;
+      case 'N': s.terrainSeed = (Math.round(s.terrainSeed) + 1) % 10000; refreshControls(); update(); break;
       case 't': case 'T': {
         const k = CLOTH_TOOLS.indexOf(clothTool) + (e.key === 'T' ? -1 : 1);
         if (!s.cloth) { s.cloth = true; refreshControls(); update(); }
@@ -4738,6 +5133,18 @@ function syncVisibility() {
   show(['echoX', 'echoY', 'echoR'], s.echo === 'disc');
 
   const cl = s.cloth;
+  show(['subLand', 'terrain'], cl);
+  const land = cl && s.terrain !== 0;
+  show(['terrainHow', 'terrainScale', 'terrainKind', 'terrainOctaves', 'terrainGain', 'terrainPeak',
+        'terrainSteps', 'terrainWarp', 'terrainStretch', 'terrainX', 'terrainY', 'terrainTime',
+        'terrainSeed', 'terrainSea', 'terrainEdge', 'contours'], land);
+  show(['projAngle', 'projHigh', 'projLight'], land && /projector/.test(s.terrainHow));
+  setVisible('projDist', land && s.terrainHow === 'from a projector at a point');
+  setVisible('terrainLacunarity', land && s.terrainOctaves > 1);
+  setVisible('terrainStepSoft', land && s.terrainSteps > 0);
+  setVisible('terrainWarpScale', land && s.terrainWarp > 0);
+  setVisible('terrainAngle', land && s.terrainStretch !== 100);
+  setVisible('contourPen', land && s.contours > 0);
   show(['subFolds', 'folds', 'crossFolds', 'subCrumple', 'crumple', 'creases', 'subBend', 'bow',
         'curl', 'twist', 'subHang', 'gravity', 'hangFrom', 'squeeze', 'wind', 'subView',
         'viewTilt', 'viewTurn', 'viewSide', 'perspective', 'clothFit', 'subLight', 'shade', 'hollows', 'subShow', 'hidden', 'clothBack', 'clothEdge',
@@ -4762,7 +5169,7 @@ function syncVisibility() {
   const hung = s.gravity !== 'none' || s.wind > 0 || s.squeeze > 0 || s.hangFrom !== 'nothing' ||
                /(^|;)n,/.test(s.clothHand);
   show(['stiffness', 'simTime', 'simRes'], cl && hung);
-  show(['lightFrom', 'lightHigh'], cl && s.shade !== 0);
+  show(['lightFrom', 'lightHigh'], cl && s.shade !== 0 && !projLit(s));
   setVisible('backPen', cl && s.clothBack === 'other pen');
   setVisible('edgePen', cl && s.clothEdge !== 'none');
   refreshPenList();
@@ -4834,6 +5241,7 @@ function buildControls() {
     '<div><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> slide the picture 1 mm, with <kbd>shift</kbd> 10 · <kbd>+</kbd><kbd>−</kbd> enlarge it</div>' +
     '<div><kbd>S</kbd> next scene, <kbd>shift</kbd>+<kbd>S</kbd> back · <kbd>C</kbd> carrier · <kbd>F</kbd> picture · <kbd>I</kbd> ink · <kbd>E</kbd> echo (with <kbd>shift</kbd> back)</div>' +
     '<div><kbd>X</kbd> cut guides · <kbd>G</kbd> guides · <kbd>R</kbd> new seed · <kbd>[</kbd> <kbd>]</kbd> step it</div>' +
+    '<div><kbd>N</kbd> a landscape of simplex noise under the picture · <kbd>shift</kbd>+<kbd>N</kbd> another one</div>' +
     '<div><kbd>K</kbd> cloth · <kbd>T</kbd> next tool on it, named over the sheet (<kbd>shift</kbd> back) · <kbd>U</kbd> undo · <kbd>Delete</kbd> what is under the cursor · <kbd>Esc</kbd> no tool</div>' +
     '<div>with a tool: <kbd>drag</kbd> shape · <kbd>wheel</kbd> deeper · <kbd>shift</kbd>+<kbd>wheel</kbd> wider · right-click remove</div>');
 
@@ -4930,6 +5338,53 @@ function buildControls() {
   addNote(sec, 'The lines are laid on the flat cloth as ever; then the cloth is folded, ' +
     'crumpled, bent, hung up and blown about, and drawn as it is seen — the lines behind a fold ' +
     'left out, and fatter where the cloth turns from the light. <b>K</b> switches it.');
+
+  addSub(sec, 'A landscape of simplex noise', 'subLand');
+  addSlider(sec, 'Hills (mm high)', 'terrain', 0, 300, 0.5,
+    'From the lowest valley to the highest hill; 0 — no land. The flat picture is thrown onto ' +
+    'it — tilt the view below to see the hills. <b>N</b> switches it, <b>shift+N</b> another land.');
+  addSelect(sec, 'The picture thrown on it', 'terrainHow', TERRAIN_HOW, resync,
+    '<b>from straight above</b> — every place lands right under where it was, so seen from ' +
+    'above nothing moves; <b>from a slanted projector</b> — far off, its rays parallel: the ' +
+    'picture slides away from it up the hills, and their far sides, in its shadow, get none; ' +
+    '<b>from a projector at a point</b> — its rays spread, nearer is larger; <b>laid on, as ' +
+    'cloth</b> — printed on a cloth laid over the land, drawn in where it is steep.');
+  addSlider(sec, 'The projector stands at (°)', 'projAngle', -180, 180, 1,
+    '0 — over the top of the sheet, 90 — the right.');
+  addSlider(sec, 'That high (°)', 'projHigh', 3, 90, 1, 'Low, and the shadows grow long.');
+  addSlider(sec, 'That far (% of the diagonal)', 'projDist', 10, 500, 1,
+    'Near, and the picture spreads from the foot of the projector.');
+  addCheckbox(sec, 'Shaded by the projector', 'projLight');
+  addSlider(sec, 'Hill to hill (mm)', 'terrainScale', 5, 1000, 1);
+  addSelect(sec, 'Its noise', 'terrainKind', TERRAIN_KINDS, resync,
+    '<b>smooth</b> — rolling hills; <b>ridged</b> — sharp mountain crests; <b>billowed</b> — ' +
+    'round heaps with creases between, as clouds; <b>pitted</b> — the same upside down, craters.');
+  addSlider(sec, 'Octaves', 'terrainOctaves', 1, 8, 1, 'Finer and finer hills on the hills.');
+  addSlider(sec, 'Each octave finer (×)', 'terrainLacunarity', 1.1, 4, 0.05);
+  addSlider(sec, 'Each octave as high (%)', 'terrainGain', 5, 95, 1, 'Low — smooth; high — rough.');
+  addSlider(sec, 'Peaks (%)', 'terrainPeak', -100, 100, 1,
+    'Above 0 sharp peaks over wide flat valleys; below 0 round tops over narrow gorges.');
+  addSlider(sec, 'Terraces', 'terrainSteps', 0, 60, 1, 'Cut into so many level steps, as rice fields.');
+  addSlider(sec, 'Terrace slopes (%)', 'terrainStepSoft', 0, 100, 1,
+    'How much of a terrace is its slope: 0 sheer cliffs, 100 a ramp.');
+  addSlider(sec, 'Swirled (%)', 'terrainWarp', 0, 400, 1, 'The land pushed about by noise of its own.');
+  addSlider(sec, 'Swirls (% of a hill)', 'terrainWarpScale', 5, 1000, 1);
+  addSlider(sec, 'Drawn out (%)', 'terrainStretch', 10, 1000, 1,
+    'Over 100 the hills draw out into long ridges, under 100 the other way.');
+  addSlider(sec, 'The ridges run at (°)', 'terrainAngle', -90, 90, 1, '0 — level.');
+  addSlider(sec, 'The land slid across (mm)', 'terrainX', -1000, 1000, 1);
+  addSlider(sec, 'And down (mm)', 'terrainY', -1000, 1000, 1);
+  addSlider(sec, 'Further through the noise', 'terrainTime', 0, 20, 0.01,
+    'A slice deeper in: the land changes slowly, as from frame to frame.');
+  addSlider(sec, 'Which land', 'terrainSeed', 0, 9999, 1, 'Its own seed, apart from the picture\'s.');
+  addSlider(sec, 'A flat sea at (%)', 'terrainSea', -100, 100, 1,
+    'Of the height, from −100 at the bottom: the valleys under it are flooded flat.');
+  addSlider(sec, 'Sinking at the edges (%)', 'terrainEdge', 0, 100, 1,
+    'Of half the short side: an island.');
+  addSlider(sec, 'Contour lines', 'contours', 0, 200, 1,
+    'At so many heights, drawn on the land as it is seen. A layer of its own.');
+  addPenSelect(sec, 'Contours with', 'contourPen');
+
   addSub(sec, 'Folds', 'subFolds');
   addSlider(sec, 'Folds (° of slope)', 'folds', 0, 178, 1,
     'How steep the side of a fold gets. The cloth keeps its length, so it is drawn in as it ' +
