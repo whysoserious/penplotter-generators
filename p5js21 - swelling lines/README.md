@@ -402,18 +402,45 @@ but the cut guides, which stand in a group of their own ahead of their pen's lin
 Every file is the same sheet — the same `width`, `height` and `viewBox` in millimetres.
 
 The cut guides are a layer of their own in the pen that plots first: they are in
-**everything** and in that one pen's file, so they are plotted once. Every group carries an
+**everything** and in that one pen's file, so they are plotted once (but see the place marks
+below). Every group carries an
 `inkscape:label` that starts with its place in the file (`1 cut-guides-pen1-black`,
 `2 pen1-black`, …). `vpype` takes that number for its layer, sorts the strokes only within
 a layer and writes the layers by number, so after `vpype-process.sh` the dots are still the
 first thing plotted. A dot is a 0.01 mm stub pointing into the sheet: one lying along the
 bottom or the right edge would be cropped away by `vpype read`.
 
+`plotly` puts the top left corner of what a file *draws* — not of its sheet — under the pen,
+and shrinks the drawing if it must. So a file that would not reach as far as the whole sheet's
+drawing does (the second pen's, a layer's) starts with **place marks**: dots in the top left
+and the bottom right corner, where the first file has its own — cut guides, if there are any.
+Every file of a sheet then lands in the same place, as long as each is started from the same
+spot.
+
+### Never over wet ink
+
 Strokes come out in the order the pen should visit them, each already flipped to the end
-it should be entered from: greedy nearest-neighbour over the endpoints, one pen at a time.
-A hop the pen stays down over is written as a line, so the path goes on. `vpype`'s
-`linesort` would redo the order anyway, and the repository's `vpype-process.sh` is the next
-step. The header comment of every file carries the link that rebuilds the sheet.
+it should be entered from, one pen at a time. With **Never over wet ink** on (it is, unless
+switched off) the order first of all keeps the pen off ink it has just put down — the
+neighbouring pass of a ribbon, the other grating, lines a cloth crowds together — and only
+then keeps the way through the air short:
+
+- The strokes are sorted into **coats**; no two strokes of a coat touch. A coat is drawn whole,
+  nearest stroke first, before the next.
+- A stroke over ink younger than **Ink is wet for** (120 s) is left for later. The smallest
+  coats go first, and while nothing of theirs is dry the pen works on the big ones elsewhere.
+- When everything left lies on wet ink the stroke whose ink dries soonest is drawn all the
+  same; the panel says how many there were. It is a tail of a few strokes on a flat sheet, up
+  to some 5–14 % of the strokes where a cloth piles line on line.
+- The passes of a ribbon are no longer one stroke back and forth, so the pen is lifted more: a
+  fifth longer on the usual solid sheet, up to three times on a landscape of tiny pieces.
+- The clock is each pen's own, and counts 60 mm/s; a slower plotter only dries the ink longer.
+
+The order comes from a worker a moment after the sheet is left alone; an export waits for it.
+The header of such a file says `plot-order: keep`, and the repository's `vpype-process.sh`
+then leaves out `linesort` and `linemerge`, which would undo it. With it off the order is
+greedy nearest-neighbour over the endpoints and `vpype-process.sh` sorts as ever. A hop the pen
+stays down over is written as a line, so the path goes on. The header comment of every file carries the link that rebuilds the sheet.
 
 ## What the sheet costs
 

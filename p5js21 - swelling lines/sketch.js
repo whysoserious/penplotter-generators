@@ -319,6 +319,8 @@ const settings = {
 
   // output
   optimiseOrder: true,
+  wetSafe: true,        // the order keeps the pen off ink still wet
+  dryTime: 120,         // s — how long ink stays wet
   liveUpdate: true,
   showGuides: false,
   pngDpi: 200,
@@ -731,6 +733,7 @@ function resizeForPaper() {
 
 function update() {
   const t0 = performance.now();
+  wetStop();
   if (clothPending()) {
     // the picture on the sheet stays as it is until the fine cloth comes from the worker
     syncVisibility();
@@ -749,6 +752,7 @@ function update() {
   lastMs = performance.now() - t0;
   drawPreview();
   syncVisibility();
+  wetSoon();
   updateStats();
   syncUrl();
 }
@@ -4319,8 +4323,8 @@ function buildShapes() {
 //
 // Greedy nearest-neighbour over stroke endpoints, either end allowed as the entry point,
 // with a uniform bucket grid so the search stays local; one pen at a time, in the order
-// the passes go down. vpype's linesort would redo it regardless, so it is here to make
-// the estimate honest and the preview readable.
+// the passes go down. This is the order at once; the one that keeps off wet ink (below)
+// takes its place when it is ready, unless it is switched off.
 
 function greedy(sh, ids, startX, startY) {
   const { pts, off } = sh;
@@ -4455,6 +4459,8 @@ function orderShapes(sh) {
 function measurePlan(sh, order, flip) {
   const { pts, off } = sh;
   let ink = 0, travel = 0, downs = 0, px = 0, py = 0, prevId = -1, reach = 0;
+  for (const p of perPen || []) p.ink = p.travel = p.downs = 0;
+  for (const l of perLayer || []) l.ink = 0;
   for (let t = 0; t < order.length; t++) {
     const i = order[t], rev = flip[t] === 1;
     const id = sh.ink[i];
@@ -4481,6 +4487,270 @@ function measurePlan(sh, order, flip) {
     py = pts[inB * 2 + 1];
   }
   return { ink, travel, downs };
+}
+
+////////////////////////////////////////////////////////////////////////////////////////
+// Never over wet ink
+//
+// Where strokes lie on one another — the passes of a ribbon, a grating over a grating, lines
+// the cloth crowds together — the nearest stroke is the worst one to draw next: the pen rubs
+// over ink it has only just put down. So the strokes of a pen are first sorted into coats:
+// no two strokes of one coat touch. A coat is drawn whole, the nearest stroke first, before
+// the next, so what lies underneath has had the time of a whole coat to dry. A clock runs
+// along with the pen and every spot remembers when it was last inked; a stroke over ink
+// younger than `dry` seconds is left for later. The smallest coats go first: while nothing
+// of theirs is dry the pen gets on with the big ones elsewhere. Only when every stroke left
+// lies on wet ink is the one over the oldest of it drawn, and the panel says how many.
+//
+// Pure — it runs in a worker, made from its source, or here when an export will not wait.
+
+const WET_CELLS = 16e6;            // the most spots a pen's ink is remembered in
+const WET_COATS = 31;
+
+function wetOrder(pts, off, ids, nib, dry, startX, startY, V) {
+  const n = ids.length, order = new Int32Array(n), flip = new Uint8Array(n);
+  const out = { order, flip, px: startX, py: startY, wet: 0, coats: 0 };
+  if (!n) return out;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    for (let k = off[ids[i]]; k < off[ids[i] + 1]; k++) {
+      const x = pts[k * 2], y = pts[k * 2 + 1];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  x0 -= 2 * nib; y0 -= 2 * nib; x1 += 2 * nib; y1 += 2 * nib;
+  const c = Math.max(nib / 2, Math.sqrt((x1 - x0) * (y1 - y0) / V.cells));
+  const gw = Math.ceil((x1 - x0) / c) + 1, gh = Math.ceil((y1 - y0) / c) + 1;
+
+  // The middle of a stroke is put down in the spots it runs through; another stroke is over
+  // it when one of five places across its own width, out to 0.85 of a nib, falls on them.
+  const step = c * 0.9, A = [0, -0.45 * nib, 0.45 * nib, -0.85 * nib, 0.85 * nib];
+  const stamp = (g, fn) => {
+    let run = 0, next = 0;
+    for (let k = off[g]; k < off[g + 1] - 1; k++) {
+      const x = pts[k * 2], y = pts[k * 2 + 1], dx = pts[k * 2 + 2] - x, dy = pts[k * 2 + 3] - y;
+      const L = Math.hypot(dx, dy);
+      for (; next <= run + L; next += step) {
+        const t = L > 0 ? (next - run) / L : 0;
+        fn(((y + dy * t - y0) / c | 0) * gw + ((x + dx * t - x0) / c | 0), next);
+      }
+      run += L;
+    }
+  };
+  const len = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    for (let k = off[ids[i]]; k < off[ids[i] + 1] - 1; k++) {
+      len[i] += Math.hypot(pts[k * 2 + 2] - pts[k * 2], pts[k * 2 + 3] - pts[k * 2 + 1]);
+    }
+  }
+  // Two strokes that only meet end to end go on one from the other: the tips do not count.
+  const probe = (i, fn) => {
+    const g = ids[i], tip = Math.min(1.5 * nib, len[i] / 2);
+    let run = 0, next = tip;
+    for (let k = off[g]; k < off[g + 1] - 1; k++) {
+      const x = pts[k * 2], y = pts[k * 2 + 1], dx = pts[k * 2 + 2] - x, dy = pts[k * 2 + 3] - y;
+      const L = Math.hypot(dx, dy);
+      if (L > 0) {
+        const ux = dx / L, uy = dy / L;
+        for (; next <= run + L && next <= len[i] - tip + 1e-9; next += step) {
+          const t = next - run, px = x + ux * t - x0, py = y + uy * t - y0;
+          for (let a = 0; a < 5; a++) {
+            const qx = (px - uy * A[a]) / c | 0, qy = (py + ux * A[a]) / c | 0;
+            if (qx >= 0 && qy >= 0 && qx < gw && qy < gh) fn(qy * gw + qx);
+          }
+        }
+      }
+      run += L;
+    }
+  };
+
+  // the coats
+  const coat = new Uint8Array(n);
+  let spots = new Int32Array(gw * gh), seen = 0, bit = 0, coats = 0;
+  const look = k => { seen |= spots[k]; }, put = k => { spots[k] |= bit; };
+  for (let i = 0; i < n; i++) {
+    seen = 0;
+    probe(i, look);
+    let q = 0;
+    while (q < V.coats - 1 && seen & (1 << q)) q++;
+    coat[i] = q;
+    bit = 1 << q;
+    stamp(ids[i], put);
+    if (q >= coats) coats = q + 1;
+  }
+  spots = null;
+
+  // the clock
+  const inked = new Float32Array(gw * gh).fill(-1e9);
+  const ready = new Float64Array(n);          // a stroke is not worth looking at before
+  let now = 0, newest = 0;
+  const age = k => { if (inked[k] > newest) newest = inked[k]; };
+  const isDry = i => {
+    newest = -1e9;
+    probe(i, age);
+    ready[i] = newest + dry;
+    return ready[i] <= now;
+  };
+
+  // The ends of some strokes in buckets, and the nearest of them the pen may go to.
+  const used = new Uint8Array(n);
+  const endX = e => pts[(e & 1 ? off[ids[e >> 1] + 1] - 1 : off[ids[e >> 1]]) * 2];
+  const endY = e => pts[(e & 1 ? off[ids[e >> 1] + 1] - 1 : off[ids[e >> 1]]) * 2 + 1];
+  const buckets = list => {
+    const N = list.length * 2, w = x1 - x0, h = y1 - y0;
+    const cell = Math.max(1e-3, Math.sqrt(w * h / N) * 1.5, Math.max(w, h) / 1024);
+    const bw = Math.floor(w / cell) + 1, bh = Math.floor(h / cell) + 1;
+    const at = new Int32Array(N), start = new Int32Array(bw * bh + 1);
+    for (let e = 0; e < N; e++) {
+      const id = list[e >> 1] * 2 + (e & 1);
+      at[e] = ((endY(id) - y0) / cell | 0) * bw + ((endX(id) - x0) / cell | 0);
+      start[at[e] + 1]++;
+    }
+    for (let k = 0; k < bw * bh; k++) start[k + 1] += start[k];
+    const fill = start.slice(0, bw * bh), items = new Int32Array(N);
+    for (let e = 0; e < N; e++) items[fill[at[e]]++] = list[e >> 1] * 2 + (e & 1);
+    const end = fill;                          // the used ones are dropped off the ends
+    return { start, end, items, cell, bw, bh };
+  };
+  let px = startX, py = startY, best = -1, bestD = 0;
+  const scan = (B, cx, cy) => {
+    if (cx < 0 || cy < 0 || cx >= B.bw || cy >= B.bh) return;
+    const k = cy * B.bw + cx, it = B.items;
+    for (let t = B.start[k]; t < B.end[k]; t++) {
+      const e = it[t], i = e >> 1;
+      if (used[i]) { it[t--] = it[--B.end[k]]; continue; }
+      if (ready[i] > now) continue;
+      const dx = endX(e) - px, dy = endY(e) - py, d = dx * dx + dy * dy;
+      if (d < bestD && isDry(i)) { bestD = d; best = e; }
+    }
+  };
+  const nearest = B => {
+    best = -1; bestD = Infinity;
+    const cx = Math.max(0, Math.min(B.bw - 1, (px - x0) / B.cell | 0));
+    const cy = Math.max(0, Math.min(B.bh - 1, (py - y0) / B.cell | 0));
+    for (let r = 0, far = Math.max(B.bw, B.bh); r <= far; r++) {
+      if (best >= 0 && r > 1 && (r - 1) * (r - 1) * B.cell * B.cell > bestD) break;
+      for (let x = cx - r; x <= cx + r; x++) { scan(B, x, cy - r); if (r) scan(B, x, cy + r); }
+      for (let y = cy - r + 1; y < cy + r; y++) { scan(B, cx - r, y); scan(B, cx + r, y); }
+    }
+    return best;
+  };
+
+  const lists = Array.from({ length: coats }, () => []);
+  for (let i = 0; i < n; i++) lists[coat[i]].push(i);
+  const left = lists.map(l => l.length);
+  const all = buckets(Array.from({ length: n }, (_, i) => i));
+  let q = coats - 1, B = buckets(lists[q]), roam = -1;
+  for (let done = 0; done < n; done++) {
+    while (!left[q]) { q--; B = buckets(lists[q]); roam = -1; }
+    let e = now < roam ? -1 : nearest(B);
+    if (e < 0) {
+      e = nearest(all);
+      // away from the coat for as long as its ink takes to dry, not there and back
+      if (e >= 0 && now >= roam) roam = now + dry;
+    }
+    if (e < 0) {
+      let i = -1;
+      for (let j = 0; j < n; j++) if (!used[j] && (i < 0 || ready[j] < ready[i])) i = j;
+      e = Math.hypot(endX(i * 2) - px, endY(i * 2) - py) <=
+          Math.hypot(endX(i * 2 + 1) - px, endY(i * 2 + 1) - py) ? i * 2 : i * 2 + 1;
+      out.wet++;
+    }
+    const i = e >> 1, rev = e & 1, ex = endX(e ^ 1), ey = endY(e ^ 1);
+    const hop = Math.hypot(endX(e) - px, endY(e) - py);
+    now += V.lift + hop / V.travel;
+    const t0 = now, L = len[i];
+    stamp(ids[i], (k, d) => { inked[k] = t0 + (rev ? L - d : d) / V.draw; });
+    now += L / V.draw;
+    used[i] = 1;
+    left[coat[i]]--;
+    order[done] = ids[i];
+    flip[done] = rev;
+    px = ex; py = ey;
+  }
+  out.px = px; out.py = py; out.coats = coats;
+  return out;
+}
+
+// The whole sheet, a pen at a time: the cut guides first, as in orderShapes.
+function wetPlan(J) {
+  const { pts, off, ink, lay } = J, n = ink.length;
+  const order = new Int32Array(n), flip = new Uint8Array(n);
+  let at = 0, wet = 0, coats = 0;
+  for (let id = 0; id < J.nibs.length; id++) {
+    const dots = [], rest = [];
+    for (let i = 0; i < n; i++) if (ink[i] === id) (lay[i] === J.guides ? dots : rest).push(i);
+    const g = greedy(J, dots, 0, 0);
+    const w = wetOrder(pts, off, rest, J.nibs[id], J.dry, g.px, g.py, J.V);
+    for (const o of [g, w]) {
+      order.set(o.order, at);
+      flip.set(o.flip, at);
+      at += o.order.length;
+    }
+    wet += w.wet;
+    coats = Math.max(coats, w.coats);
+  }
+  return { order, flip, wet, coats };
+}
+
+let wetJob = null;                 // { W, url, shapes, timer }
+
+function wetOn() { return settings.optimiseOrder && settings.wetSafe && settings.dryTime > 0; }
+
+function wetTask() {
+  return { pts: shapes.pts, off: shapes.off, ink: shapes.ink, lay: shapes.lay, guides: L_GUIDES,
+           nibs: penOrder().map(penW), dry: settings.dryTime,
+           V: { lift: PEN_CYCLE_S, draw: DRAW_SPEED, travel: TRAVEL_SPEED,
+                cells: WET_CELLS, coats: WET_COATS } };
+}
+
+function wetStop() {
+  if (!wetJob) return;
+  clearTimeout(wetJob.timer);
+  if (wetJob.W) wetJob.W.terminate();
+  wetJob = null;
+}
+
+function wetTake(r) {
+  plan = { order: r.order, flip: r.flip, wet: r.wet, coats: r.coats, ...measurePlan(shapes, r.order, r.flip) };
+}
+
+// The plain order is there at once; this one comes from a worker when the sheet has been
+// left alone for a moment.
+function wetSoon() {
+  wetStop();
+  if (!wetOn() || !shapes || !plan || drag) return;
+  const job = wetJob = { W: null, timer: 0 };
+  job.timer = setTimeout(() => {
+    try {
+      const url = URL.createObjectURL(new Blob([
+        `${greedy}\n${wetOrder}\n${wetPlan}\nonmessage = e => postMessage(wetPlan(e.data));`,
+      ], { type: 'text/javascript' }));
+      job.W = new Worker(url);
+      URL.revokeObjectURL(url);
+    } catch (err) { wetStop(); return; }
+    job.W.onerror = () => { if (wetJob === job) { wetStop(); updateStats(); } };
+    job.W.onmessage = e => {
+      if (wetJob !== job) return;
+      wetStop();
+      wetTake(e.data);
+      drawPreview();
+      updateStats();
+    };
+    job.W.postMessage(wetTask());
+  }, 500);
+}
+
+// Before a file is written the order must be the one asked for.
+function wetNow() {
+  wetStop();
+  if (!wetOn() || !shapes || !plan || plan.wet !== undefined) return;
+  wetTake(wetPlan(wetTask()));
+  drawPreview();
+  updateStats();
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -5094,6 +5364,8 @@ function syncVisibility() {
   setVisible('orientation', s.paper !== 'custom');
   show(['customW', 'customH'], s.paper === 'custom');
   show(['cropMarkAt', 'cropMarkGap'], s.cropMarks);
+  show(['wetSafe'], s.optimiseOrder);
+  show(['dryTime'], s.optimiseOrder && s.wetSafe);
   syncToolbar();
   setVisible('borderPen', s.border !== 'none');
 
@@ -5230,6 +5502,11 @@ function updateFnNote() {
 function buildControls() {
   const root = select('#controls');
   const resync = () => { syncVisibility(); update(); };
+  // the same strokes in another order
+  const reorder = () => {
+    if (shapes && plan) plan = orderShapes(shapes);
+    syncVisibility(); wetSoon(); drawPreview(); updateStats(); syncUrl();
+  };
   let sec;
 
   sec = addSection(root, 'Keys and mouse');
@@ -5662,6 +5939,11 @@ function buildControls() {
 
   sec = addSection(root, 'Output');
   addCheckbox(sec, 'Order the strokes for the plotter', 'optimiseOrder');
+  addCheckbox(sec, 'Never over wet ink', 'wetSafe', reorder);
+  addSlider(sec, 'Ink is wet for (s)', 'dryTime', 10, 1800, 10,
+    'Strokes that lie on one another are drawn at least this long apart, in coats, and the pen ' +
+    'works elsewhere meanwhile. <code>vpype-process.sh</code> leaves the order of such a file ' +
+    'alone; any other <code>linesort</code> would undo it.', reorder);
   addCheckbox(sec, 'Follow the sliders live', 'liveUpdate', () => syncUrl());
   addCheckbox(sec, 'Show the margin, the middle and the cut guides', 'showGuides', () => { drawPreview(); syncUrl(); });
   createButton('Download SVG [everything]').parent(sec).class('primary')
@@ -5673,7 +5955,8 @@ function buildControls() {
   });
   addNote(sec, 'Everything is one file, a group per pen; a layer\'s file is the lines, the echo, ' +
     'the border or the cut guides alone. The cut guides go with the pen of the lines, so they ' +
-    'are plotted once. Every file is the whole sheet in millimetres.');
+    'are plotted once — but a file that would not reach the corners of the sheet repeats the dots ' +
+    'there, so that plotly puts every file in the same place. Start each from the same spot.');
   addSlider(sec, 'Picture (dpi)', 'pngDpi', 50, 600, 10, '', () => syncUrl());
   createButton('Download PNG').parent(sec).mousePressed(exportPng);
   const row = createDiv('').parent(sec).class('btn-row');
@@ -5795,6 +6078,13 @@ function updateStats() {
     `${(plan.travel / 1000).toFixed(1)} m in the air</div>` +
     `<div>Roughly <b>${formatDuration(seconds)}</b> to plot · ${lastMs.toFixed(0)} ms to build` +
     `${fieldMs ? ` (the picture ${fieldMs.toFixed(0)} ms)` : ''}</div>`;
+  if (wetOn()) {
+    html += plan.wet === undefined
+      ? (wetJob ? '<div>The order that keeps off wet ink is being worked out…</div>' : '')
+      : `<div>Drawn in <b>${plan.coats}</b> ${plan.coats === 1 ? 'coat' : 'coats'}, ` +
+        (plan.wet ? `<b>${groupNum(plan.wet)}</b> strokes over ink under ${s.dryTime} s old` +
+          ' — there was nothing dry left to draw</div>' : 'never over wet ink</div>');
+  }
   if (s.cloth && CLOTH) {
     const hid = CF && CF.reads ? Math.round(CF.unseen / CF.reads * 100) : 0;
     html += `<div>On cloth${CLOTH.hung ? `, hung over ${CLOTH.sim.mx}×${CLOTH.sim.my} points` : ''}` +
@@ -5902,7 +6192,7 @@ function setVisible(key, on) {
 
 // A scene is the whole picture, but not how the sheet is to be cut out or put out: the cut
 // guides and the output switches stay as they are.
-const SCENE_KEEPS = ['cropMarks', 'cropMarkAt', 'cropMarkGap', 'optimiseOrder', 'liveUpdate',
+const SCENE_KEEPS = ['cropMarks', 'cropMarkAt', 'cropMarkGap', 'optimiseOrder', 'wetSafe', 'dryTime', 'liveUpdate',
   'showGuides', 'pngDpi'];
 
 function applyScene(sc) {
@@ -6135,12 +6425,44 @@ function svgGroup(keep, pen, id, n) {
 
 function penId(i) { return `pen${i + 1}-${penKind(i).replace(/\s+/g, '-')}`; }
 
+// plotly puts the top left corner of what a file draws — not of its sheet — under the pen, and
+// shrinks what it draws to fit the machine. So files of one sheet fall on each other only if
+// each draws as far as the others: one that does not gets a dot in the corner it misses.
+// Where the sheet has cut guides that is the place of a guide, so no new dot is on the paper.
+function placeMarks(groups) {
+  const { pts, off } = shapes;
+  const box = keep => {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i + 1 < off.length; i++) {
+      if (!keep(i)) continue;
+      for (let k = off[i]; k < off[i + 1]; k++) {
+        b[0] = Math.min(b[0], pts[k * 2]); b[1] = Math.min(b[1], pts[k * 2 + 1]);
+        b[2] = Math.max(b[2], pts[k * 2]); b[3] = Math.max(b[3], pts[k * 2 + 1]);
+      }
+    }
+    return b;
+  };
+  const all = box(() => true), own = box(i => groups.some(([keep, pen]) => shapes.ink[i] === pen && keep(i)));
+  if (own[0] === Infinity) return null;
+  const off1 = k => Math.abs(all[k] - own[k]) > 1e-6, f = v => String(+v.toFixed(3));
+  let d = '';
+  if (off1(0) || off1(1)) d += `M${f(all[0])},${f(all[1])}l${EPS},${EPS}`;
+  if (off1(2) || off1(3)) d += `M${f(all[2])},${f(all[3])}l${-EPS},${-EPS}`;
+  if (!d) return null;
+  const pen = groups.find(([keep, p]) => shapes.ink.some((id, i) => id === p && keep(i)))[1];
+  const id = `place-marks-${penId(pen)}`;
+  return `<g id="${id}" inkscape:label="1 ${id}" fill="none" stroke="${penCol(pen)}" ` +
+    `stroke-width="${f(penW(pen))}" stroke-linecap="round" stroke-linejoin="round">\n` +
+    `  <path d="${d}"/>\n</g>\n`;
+}
+
 function svgFile(groups, tag) {
   const [W, H] = paperDims();
   // The groups numbered as they stand in the file: vpype takes the first number in a label for
   // its layer, sorts the strokes within a layer and writes the layers by number — so the plot
   // keeps this order through vpype-process.sh.
-  let body = '', n = 0;
+  const marks = placeMarks(groups);
+  let body = marks || '', n = marks ? 1 : 0;
   for (const [keep, pen, id] of groups) {
     const g = svgGroup(keep, pen, id, n + 1);
     if (g) { body += g; n++; }
@@ -6148,6 +6470,7 @@ function svgFile(groups, tag) {
   if (!body) return null;
   return `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<!-- ${metaComment().replace(/--/g, '- -')} pass=${tag} -->\n` +
+    (plan.wet !== undefined ? '<!-- plot-order: keep -->\n' : '') +
     `<!-- ${location.origin === 'null' ? '' : location.origin}${location.pathname}` +
     `#${encodeState().replace(/--/g, '-%2D')} -->\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ` +
@@ -6158,6 +6481,7 @@ function svgFile(groups, tag) {
 
 function exportSvg(what) {
   fineNow();
+  wetNow();
   if (!shapes || !plan || !strokes) {
     alert('Nothing to export — no line is left on this sheet.');
     return;

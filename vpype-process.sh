@@ -12,5 +12,13 @@ if [[ ! -f $input ]]; then
   exit 1
 fi
 
+# a file whose strokes are ordered to keep the pen off wet ink says so in its header;
+# sorting or merging them would undo that
+if grep -q 'plot-order: keep' <(head -c 8192 "$input"); then
+  vpype read "$input" linesimplify write output.svg
+  echo "wrote output.svg (the order of the strokes kept)"
+  exit
+fi
+
 vpype read "$input" linesort --two-opt --passes 2 linemerge linesimplify write output.svg
 echo "wrote output.svg"
