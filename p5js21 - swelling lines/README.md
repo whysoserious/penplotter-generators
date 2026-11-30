@@ -430,10 +430,10 @@ then keeps the way through the air short:
 - A stroke over ink younger than **Ink is wet for** (120 s) is left for later. The smallest
   coats go first, and while nothing of theirs is dry the pen works on the big ones elsewhere.
 - When everything left lies on wet ink the stroke whose ink dries soonest is drawn all the
-  same; the panel says how many there were. It is a tail of a few strokes on a flat sheet, up
-  to some 5–14 % of the strokes where a cloth piles line on line.
+  same; the panel says how many there were. It is none or a few on most flat sheets (up to 9 %
+  where there is little to draw elsewhere), up to 14 % where a cloth piles line on line.
 - The passes of a ribbon are no longer one stroke back and forth, so the pen is lifted more: a
-  fifth longer on the usual solid sheet, up to three times on a landscape of tiny pieces.
+  fifth longer on the usual solid sheet, up to 3.6 times on a landscape of tiny pieces.
 - The clock is each pen's own, and counts 60 mm/s; a slower plotter only dries the ink longer.
 
 The order comes from a worker a moment after the sheet is left alone; an export waits for it.
