@@ -139,7 +139,7 @@ No fills and no background rectangle. `stroke-width` is each pen's own nib and t
 round. **everything** is one `<g>` per pen; a layer's file is the tone, the edges or the
 border alone. Every file is the same sheet — the same `width`, `height` and `viewBox` in
 millimetres. The cut guides are a layer of their own in the first pen the sheet uses: they
-are in **everything** and in that one pen's file, so they are plotted once. Strokes come out ordered greedily; `vpype-process.sh` is the usual next step.
+are in **everything** and in that one pen's file, so they are plotted once. Strokes come out ordered greedily.
 Two comments ride at the top of every file: the settings in one line, and the URL that
 rebuilds the sheet.
 

@@ -162,8 +162,7 @@ down; a pen's file is one group, a layer's file a group per pen it uses. Every f
 same sheet — the same `width`, `height` and `viewBox` in millimetres — so the passes land on
 one another. The cut guides are a layer of their own in the first pass the sheet has:
 they are in **everything** and in that one pen's file, so they are plotted once. Strokes
-come out ordered greedily, one pen at a time; `vpype-process.sh` is the
-usual next step. Two comments ride at the top of every file: the settings in one line, and
+come out ordered greedily, one pen at a time. Two comments ride at the top of every file: the settings in one line, and
 the URL that rebuilds the sheet.
 
 ## Watching the cost

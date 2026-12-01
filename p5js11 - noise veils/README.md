@@ -38,7 +38,7 @@ and open <http://localhost:8000/p5js11%20-%20noise%20veils/>.
    rebuilds exactly this drawing.
 
 Everything is in millimetres. The SVG is the sheet at 1:1 with `width`/`height` in `mm`,
-so it goes straight into vpype or AxiDraw without scaling.
+so it goes straight into plotly or AxiDraw without scaling.
 
 ## How it is made
 
@@ -201,12 +201,7 @@ paper.
 
 Strokes come out in the order the pen should visit them, each already flipped to the end
 it should be entered from: greedy nearest-neighbour over the endpoints, one pen at a time,
-so a pass never has to come back to a colour it has already put down. `vpype`'s `linesort`
-would redo this anyway, and the repository's `vpype-process.sh` is the usual next step:
-
-```bash
-./vpype-process.sh "veils rings seed1 A4-landscape pen0.2 ….svg"
-```
+so a pass never has to come back to a colour it has already put down.
 
 Two comments ride at the top of the file: every setting in one line, and the URL that
 rebuilds the sheet. A plot is always reproducible from the file it came from.

@@ -177,7 +177,7 @@ round. **everything** is one `<g>` per pen; a layer's file is that layer alone. 
 is the same sheet — the same `width`, `height` and `viewBox` in millimetres. The cut guides
 are a layer of their own in the first pen the sheet uses: they are in **everything** and in
 that one pen's file, so they are plotted once. Strokes come out
-ordered greedily, one pen at a time; `vpype-process.sh` is the usual next step. Two
+ordered greedily, one pen at a time. Two
 comments ride at the top of every file: the settings in one line, and the URL that rebuilds
 the sheet.
 

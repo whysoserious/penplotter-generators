@@ -252,9 +252,7 @@ The cut guides are a layer of their own in the first pen of the plot: they are i
 
 Strokes come out in the order the pen should visit them, each already flipped to the end
 it should be entered from: greedy nearest-neighbour over the endpoints, one pen at a time.
-A hop the pen stays down over is written as a line. `vpype`'s `linesort` would redo the
-order anyway, and the repository's `vpype-process.sh` is the next step. The header comment
-of every file carries the link that rebuilds the sheet.
+A hop the pen stays down over is written as a line. The header comment of every file carries the link that rebuilds the sheet.
 
 ## What the sheet costs
 

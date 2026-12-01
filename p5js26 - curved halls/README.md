@@ -101,8 +101,7 @@ black 0.35. Edges of the halls, the floating things, shading, solid black, trail
 line round the picture each pick a pen.
 
 **Paper** — size, orientation, margin, paper tone (preview only), cut guide dots on the
-sheet or round the picture, plotted first, each in a numbered SVG group of its own so vpype
-keeps them first.
+sheet or round the picture, plotted first, each in a numbered SVG group of its own.
 
 **Output** — SVG of everything, one per pen, one per layer; PNG; the link (the URL hash is
 the whole sheet).

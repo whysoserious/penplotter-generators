@@ -145,8 +145,7 @@ and every heart already down.
 No fills and no background rectangle — everything in a file is meant to be plotted.
 `stroke-width` is the nib and the caps are round. **everything** is one `<g>` per pen; a
 layer's file or a pen's file is one group. Strokes come out in the order the pen should
-visit them (greedy nearest neighbour, one pen at a time); the repository's
-`vpype-process.sh` is the next step. The header comment carries the link that rebuilds the
+visit them (greedy nearest neighbour, one pen at a time). The header comment carries the link that rebuilds the
 sheet.
 
 ## What the sheet costs

@@ -67,10 +67,10 @@ repository root run `python3 -m http.server 8000` and open
 4. **Download SVG [everything]** writes the sheet, a group per pen; **[one per pen]** a file
    per pass; a button per layer writes the outlines, the shading, the shading in mirrors,
    the solid black, the ring, the frame or the cut guides alone. The cut guides go first,
-   in a group of their own numbered for vpype, so they stay first through it.
+   in a group of their own.
    **Download PNG** saves the preview.
    **Copy link** puts every setting in the clipboard — the address is the whole document.
-5. Run the SVG through `../vpype-process.sh` and plot `output.svg`.
+5. Plot the SVG with plotly: the strokes are already in the order to draw them.
 
 ## How it works
 

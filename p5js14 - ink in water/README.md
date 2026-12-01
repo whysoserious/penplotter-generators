@@ -46,7 +46,7 @@ and open <http://localhost:8000/p5js14%20-%20ink%20in%20water/>.
    replays exactly this fluid.
 
 Everything is in millimetres. The SVG is the sheet at 1:1 with `width`/`height` in `mm`,
-so it goes straight into vpype or the plotter without scaling. **Paper colour** is the
+so it goes straight to the plotter without scaling. **Paper colour** is the
 preview only — set it dark and the inks light to see a gel pen on black paper.
 
 ## How it is made
@@ -185,11 +185,7 @@ One `<g>` per pen, no fills and no background rectangle. `stroke-width` is the n
 the caps are round, so a file previews as the finished plot looks. Strokes come out in the
 order the pen should visit them — greedy nearest-neighbour — each flipped to the end it is
 entered from. Each colour's file carries the cut guides, if any, so the two passes line up
-on the paper. `vpype-process.sh` is the usual next step:
-
-```bash
-./vpype-process.sh "ink in water seed1 t360 A4-portrait colour1 nib0.3 ….svg"
-```
+on the paper.
 
 Two comments ride at the top of every file: the settings in one line, and the URL that
 rebuilds the sheet — strokes of the mouse and all.

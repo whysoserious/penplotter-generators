@@ -60,7 +60,7 @@ and open <http://localhost:8000/p5js15%20-%20rippled%20sphere/>.
    drawing.
 
 Everything is in millimetres. The SVG is the sheet at 1:1 with `width`/`height` in `mm`,
-so it goes straight into vpype or AxiDraw without scaling.
+so it goes straight into plotly or AxiDraw without scaling.
 
 ## How it is made
 
@@ -299,12 +299,7 @@ and a set of marks in every file would only be drawn again with every pass.
 
 Strokes come out in the order the pen should visit them, each already flipped to the end
 it should be entered from: greedy nearest-neighbour over the endpoints, one pen at a
-time. `vpype`'s `linesort` would redo this anyway, and the repository's
-`vpype-process.sh` is the usual next step:
-
-```bash
-./vpype-process.sh "rippled sphere geodesic seed1 A4-portrait mesh pen0.25 ….svg"
-```
+time.
 
 Two comments ride at the top of every file: every setting in one line and which pass it
 is, and the URL that rebuilds the sheet. A plot is always reproducible from the file it

@@ -161,7 +161,7 @@ group. Every file is the same sheet — the same `width`, `height` and `viewBox`
 millimetres — so the two passes land on one another. The cut guides go with the first pen
 the sheet uses, black if there is any: they are in **everything** and in that one pen's
 file, so they are plotted once. Strokes come out ordered greedily, one
-pen at a time, black first; `vpype-process.sh` is the usual next step. Two comments ride at
+pen at a time, black first. Two comments ride at
 the top of every file: the settings in one line, and the URL that rebuilds the sheet.
 
 ## Watching the cost

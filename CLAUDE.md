@@ -64,10 +64,14 @@ niżej. Zanim zaczniesz pisać:
   osobną warstwą: trafia do SVG „wszystko” i do pliku tego jednego pióra, więc
   plotuje się raz. Kropki rysują się **pierwsze**, przed każdą kreską — w SVG we
   własnej grupie przed liniami pióra, z `inkscape:label` zaczynającym się od numeru
-  kolejnego, żeby vpype (sortuje tylko w obrębie warstwy, warstwy pisze po numerze)
-  ich nie przemieszał; kropka to stub skierowany do środka arkusza, bo leżący na
-  dolnej lub prawej krawędzi `vpype read` wycina. Wzorzec: p5js21 (wcześniej, tylko
-  arkusz: p5js13–p5js15).
+  kolejnego; kropka to stub skierowany do środka arkusza. Wzorzec: p5js21 (wcześniej,
+  tylko arkusz: p5js13–p5js15).
+- **Plik jest gotowy do plotowania — po generatorze nic go już nie poprawia.** plotly rysuje
+  kreski w kolejności z pliku, więc generator sam: układa kolejność, **łączy kreski, które
+  się stykają** (`joinStrokes`, *przed* kolejnością mokrego tuszu, która inaczej je rozrywa;
+  wzorzec: p5js27, p5js21) i **dzieli krzywe tak, żeby żaden wierzchołek nie skręcał o 20°
+  lub więcej** — na ostrzejszych rogach plotly zwalnia (`ramp_angle_deg`), więc za rzadko
+  dzielone kółka plotują się dłużej. Pilnuje tego też tolerancja upraszczania.
 - **Sprawdź w headless Chrome** (patrz niżej) — wszystkie sceny, interakcję,
   eksport — i obejrzyj wynik, zanim uznasz krok za skończony.
 - **Commit i push sam, po każdym skończonym kroku**, bez pytania i bez stopki
@@ -86,7 +90,7 @@ p5jsN - nazwa/
 ```
 
 Jeden punkt na canvasie = 1 mm papieru. Eksport leci do SVG w milimetrach,
-a dalej przez `vpype-process.sh`.
+a ten plik idzie wprost do plotly.
 
 p5js11, p5js8 i p5js4 mają uproszczone, publiczne wersje w osobnym repo
 `~/Dev/penplotter-generators-site`. Tamtejsze `public/<gen>/engine.js` to kopie
@@ -114,13 +118,13 @@ rozmiar i konsola jest czysta — headless Chrome przez CDP wystarczy.
 
 ## Sąsiedni projekt — czym się to rysuje
 
-`output.svg` z `vpype-process.sh` jedzie do `../plotly/` — TUI w Rust sterujące
+SVG z generatora jedzie wprost do `../plotly/` — TUI w Rust sterujące
 ploterem iDraw 2.0 (firmware DrawCore). Jak je zbudować i uruchomić:
 [`../plotly/README.md`](../plotly/README.md); dlaczego działa jak działa:
 `../plotly/DESIGN.org`.
 
 Plotly rysuje ścieżki **w kolejności z pliku** i świadomie nie robi ani reorderu,
-ani hatch-filla — to zadanie vpype *tutaj*, przed wczytaniem SVG. Skaluje rysunek
+ani łączenia, ani hatch-filla — to zadanie generatora. Skaluje rysunek
 tylko w dół (gdy nie mieści się w polu maszyny), nigdy w górę, a lewy górny róg
 rysunku ląduje pod aktualną pozycją głowicy.
 

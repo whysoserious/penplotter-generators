@@ -45,7 +45,7 @@ and open <http://localhost:8000/p5js13%20-%20dissolving%20blocks/>.
    rebuilds exactly this drawing.
 
 Everything is in millimetres. The SVG is the sheet at 1:1 with `width`/`height` in `mm`,
-so it goes straight into vpype or AxiDraw without scaling.
+so it goes straight into plotly or AxiDraw without scaling.
 
 **Paper colour** is the preview only: set it to black and the ink to white to see the
 drawing the way a white gel pen on black paper will put it down. The file itself never
@@ -363,12 +363,6 @@ paper.
 
 Strokes come out in the order the pen should visit them, each already flipped to the end
 it should be entered from: greedy nearest-neighbour over the endpoints, one pen at a time.
-`vpype`'s `linesort` would redo this anyway, and the repository's `vpype-process.sh` is
-the usual next step:
-
-```bash
-./vpype-process.sh "blocks tower on plinth seed1 az45 el35.26 A4-portrait pen0.3 ….svg"
-```
 
 Two comments ride at the top of the file: every setting in one line, and the URL that
 rebuilds the sheet. A plot is always reproducible from the file it came from.

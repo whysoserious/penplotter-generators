@@ -284,4 +284,4 @@ the pen that goes down first, a layer of their own, and they are plotted once.
 
 ## After
 
-`../vpype-process.sh <file.svg>` sorts and merges the lines into `output.svg` for plotly.
+The SVG goes straight to plotly, which draws the strokes in the order of the file.

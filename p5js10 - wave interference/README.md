@@ -35,15 +35,6 @@ and open <http://localhost:8000/p5js10%20-%20wave%20interference/>.
 Every setting, and every drop, lives in the address bar. **Copy link** keeps the sheet,
 pasting the link into a tab brings it back, **Reset** returns to the defaults.
 
-Optional clean-up with [vpype](https://github.com/abey79/vpype) (sorts and merges the
-strokes once more), from the repository root:
-
-```bash
-./vpype-process.sh "path/to/waves ….svg"
-```
-
-It writes `output.svg` next to where it is run.
-
 ## Placing the drops
 
 | Input | Action |
