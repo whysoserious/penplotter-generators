@@ -319,6 +319,7 @@ const settings = {
 
   // output
   optimiseOrder: true,
+  joinStrokes: true,    // strokes that meet end to end are drawn as one
   wetSafe: true,        // the order keeps the pen off ink still wet
   dryTime: 120,         // s — how long ink stays wet
   liveUpdate: true,
@@ -4249,7 +4250,7 @@ function cropMarkPlaces() {
 
 // A dot is one touch of the pen, and no pen's box clips it: it stands on the very edge. It
 // goes with the pen that plots first, and before any of its lines (see orderShapes). The stub
-// points into the sheet: one lying along the bottom or the right edge is cut away by vpype.
+// points into the sheet, so none of it lies beyond the edge.
 function cropMarkDots() {
   if (!settings.cropMarks) return;
   const [W, H] = paperDims(), used = new Uint8Array(SLOTS);
@@ -4301,7 +4302,9 @@ function buildShapes() {
   borderLines();
   cropMarkDots();
 
-  const S2 = SINK;
+  let S2 = SINK;
+  // crowded on a cloth, joined strokes lie on one another's wet ink: there they wait apart
+  if (s.joinStrokes && !coarse && !(CLOTH && wetOn()) && S2.ink.length <= MAX_STROKES) S2 = joinStrokes(S2, penW, wetOn());
   perPen = [];
   for (let i = 0; i < SLOTS; i++) perPen.push({ strokes: 0, ink: 0, downs: 0 });
   perLayer = LAYERS.map(() => ({ strokes: 0, ink: 0, pens: new Set() }));
@@ -4316,6 +4319,170 @@ function buildShapes() {
     ink: Int32Array.from(S2.ink),
     lay: Int32Array.from(S2.lay),
   };
+}
+
+////////////////////////////////////////////////////////////////////////////////////////
+// Strokes that meet
+//
+// Two strokes of one pen and one layer that end in the same place are one stroke, and the pen
+// need not be lifted between them. It has to be settled before the order is: sorted into coats,
+// one of the two may come an hour after the other. Where several ends meet, two of them are
+// joined and the rest left, so a joined stroke never runs twice through the same spot; and
+// while the pen is kept off wet ink two strokes are not joined that lie on one another beyond
+// the place they meet at — the passes of a ribbon run together at its tip — nor is a stroke
+// joined to one that would carry it back over itself. Nor are long ones joined then, or at a
+// sharp corner ones that are not short: a lift saved between them is nothing, and what is one
+// stroke cannot wait anywhere for the ink under it.
+
+const JOIN_TOL = 0.05;             // mm — ends this near are one place
+const JOIN_LONG = 150;             // mm — two strokes longer than this are left apart
+const JOIN_SHORT = 40;             // mm — and at a corner, if either is longer than this
+
+function joinStrokes(sh, nibOf, careful) {
+  const { pts, off, ink, lay } = sh, n = off.length - 1;
+  if (n < 2) return sh;
+  const ex = new Float64Array(2 * n), ey = new Float64Array(2 * n), open = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = off[i] * 2, b = (off[i + 1] - 1) * 2;
+    ex[2 * i] = pts[a]; ey[2 * i] = pts[a + 1];
+    ex[2 * i + 1] = pts[b]; ey[2 * i + 1] = pts[b + 1];
+    if (lay[i] === L_GUIDES) continue;
+    // a ring has no ends, and neither has a dot
+    open[i] = Math.hypot(pts[b] - pts[a], pts[b + 1] - pts[a + 1]) > 2 * JOIN_TOL ? 1 : 0;
+  }
+  const len = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    for (let k = off[i]; k < off[i + 1] - 1; k++) {
+      len[i] += Math.hypot(pts[2 * k + 2] - pts[2 * k], pts[2 * k + 3] - pts[2 * k + 1]);
+    }
+  }
+  // the ends in buckets
+  let size = 16;
+  while (size < 4 * n) size *= 2;
+  const head = new Int32Array(size).fill(-1), next = new Int32Array(2 * n).fill(-1);
+  const spot = (cx, cy) => (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & (size - 1);
+  for (let e = 0; e < 2 * n; e++) {
+    if (!open[e >> 1]) continue;
+    const k = spot(Math.floor(ex[e] / JOIN_TOL), Math.floor(ey[e] / JOIN_TOL));
+    next[e] = head[k]; head[k] = e;
+  }
+  const taken = new Uint8Array(2 * n), used = new Uint8Array(n);
+  // the nearest free end to end e, of the same pen and layer; none if a joint is there already
+  const meet = e => {
+    const x = ex[e], y = ey[e], cx = Math.floor(x / JOIN_TOL), cy = Math.floor(y / JOIN_TOL);
+    let best = -1, bestD = JOIN_TOL;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (let o = head[spot(cx + dx, cy + dy)]; o >= 0; o = next[o]) {
+        if (o >> 1 === e >> 1 || ink[o >> 1] !== ink[e >> 1] || lay[o >> 1] !== lay[e >> 1]) continue;
+        const d = Math.hypot(ex[o] - x, ey[o] - y);
+        if (d > JOIN_TOL) continue;
+        if (taken[o]) return -1;
+        if (!used[o >> 1] && (best < 0 || d < bestD)) { best = o; bestD = d; }
+      }
+    }
+    return best;
+  };
+
+  // the chain in hand, and where it has been
+  let X = new Float64Array(4096), Y = new Float64Array(4096), m = 0, nib = 1;
+  const room = k => {
+    if (X.length >= k) return;
+    const a = new Float64Array(2 * k), b = new Float64Array(2 * k);
+    a.set(X); b.set(Y); X = a; Y = b;
+  };
+  const been = new Map();          // spots of the chain → how far along it, in pieces put down
+  let bx = 0, by = 0, stamp = 0;
+  const key = (x, y) => Math.floor((x - bx) / nib) * 131072 + Math.floor((y - by) / nib);
+  const along = (g, rev, fn) => {
+    const a = off[g], b = off[g + 1], step = nib * 0.5;
+    let run = 0, at = 0, k = rev ? b - 1 : a;
+    for (let t = 1; t < b - a; t++) {
+      const k2 = k + (rev ? -1 : 1), x = pts[2 * k], y = pts[2 * k + 1];
+      const dx = pts[2 * k2] - x, dy = pts[2 * k2 + 1] - y, L = Math.hypot(dx, dy);
+      for (; at <= run + L; at += step) {
+        const u = L > 0 ? (at - run) / L : 0;
+        if (fn(x + dx * u, y + dy * u, at) === false) return false;
+      }
+      run += L; k = k2;
+    }
+    return true;
+  };
+  const mark = (g, rev) => { stamp++; along(g, rev, (x, y) => { been.set(key(x, y), stamp); }); };
+  // Would the stroke lie on the chain? What is near the joint does not count, nor does crossing
+  // it: only running along it, for longer than a few pens are wide.
+  const clear = (g, rev, e0) => {
+    const e = rev ? 2 * g + 1 : 2 * g, q = e0 >> 1;
+    if (Math.min(len[g], len[q]) > JOIN_LONG) return false;
+    if (Math.max(len[g], len[q]) > JOIN_SHORT) {
+      // which way each goes off from the joint
+      const way = e => {
+        let wx = 0, wy = 0;
+        along(e >> 1, (e & 1) === 1, (x, y, at) => { wx = x - ex[e]; wy = y - ey[e]; return at < 2 * nib; });
+        const l = Math.hypot(wx, wy) || 1;
+        return [wx / l, wy / l];
+      };
+      const a = way(e), b = way(e0);
+      if (a[0] * b[0] + a[1] * b[1] > -0.5) return false;
+    }
+    let over = 0, x0 = ex[2 * g + (rev ? 1 : 0)], y0 = ey[2 * g + (rev ? 1 : 0)];
+    return along(g, rev, (x, y) => {
+      if (Math.hypot(x - x0, y - y0) < 3 * nib) return;
+      over = been.has(key(x, y)) || been.has(key(x + nib / 2, y)) || been.has(key(x - nib / 2, y)) ||
+             been.has(key(x, y + nib / 2)) || been.has(key(x, y - nib / 2)) ? over + 1 : 0;
+      if (over > 2) return false;
+    });
+  };
+  const add = (g, rev) => {
+    const a = off[g], c = off[g + 1] - a;
+    room(m + c);
+    for (let t = 0; t < c; t++) {
+      const k = rev ? a + c - 1 - t : a + t, x = pts[2 * k], y = pts[2 * k + 1];
+      if (!t && m && Math.hypot(x - X[m - 1], y - Y[m - 1]) < 1e-6) continue;
+      X[m] = x; Y[m++] = y;
+    }
+  };
+
+  const outP = new Float64Array(pts.length), outO = new Int32Array(n + 1), outI = new Int32Array(n), outL = new Int32Array(n);
+  let np = 0, ns = 0;
+  for (let i = 0; i < n; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    nib = Math.max(0.05, nibOf(ink[i]));
+    let back = [], chain = false;
+    m = 0;
+    been.clear();
+    stamp = 0;
+    const grow = (e, list) => {
+      // on from end e, for as long as something meets it
+      for (;;) {
+        const o = meet(e);
+        if (o < 0) return;
+        const g = o >> 1, rev = (o & 1) === 1;
+        if (careful) {
+          if (!chain) { bx = ex[2 * i] - 65536 * nib / 2; by = ey[2 * i] - 65536 * nib / 2; mark(i, false); }
+          chain = true;
+          if (!clear(g, rev, e)) return;
+          mark(g, rev);
+        }
+        taken[e] = taken[o] = 1;
+        used[g] = 1;
+        list.push(g, rev ? 1 : 0);
+        e = o ^ 1;
+      }
+    };
+    const fore = [];
+    if (open[i]) { grow(2 * i + 1, fore); grow(2 * i, back); }
+    // what was met going back is drawn first, turned round
+    for (let q = back.length - 2; q >= 0; q -= 2) add(back[q], back[q + 1] === 0);
+    add(i, false);
+    for (let q = 0; q < fore.length; q += 2) add(fore[q], fore[q + 1] === 1);
+    for (let k = 0; k < m; k++) { outP[np++] = X[k]; outP[np++] = Y[k]; }
+    outI[ns] = ink[i]; outL[ns] = lay[i];
+    outO[++ns] = np / 2;
+  }
+  // too few to be worth another order: which strokes lie on wet ink would only be shuffled
+  if (ns === n || (careful && ns > 0.98 * n)) return sh;
+  return { pts: outP.slice(0, np), off: outO.slice(0, ns + 1), ink: outI.slice(0, ns), lay: outL.slice(0, ns) };
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -5939,11 +6106,13 @@ function buildControls() {
 
   sec = addSection(root, 'Output');
   addCheckbox(sec, 'Order the strokes for the plotter', 'optimiseOrder');
-  addCheckbox(sec, 'Never over wet ink', 'wetSafe', reorder);
+  addCheckbox(sec, 'Join the strokes that meet', 'joinStrokes');
+  addNote(sec, 'One stroke instead of two where they end in the same place. Not on a cloth or a land while the pen ' +
+    'keeps off wet ink: there it would lie on it more often.');
+  addCheckbox(sec, 'Never over wet ink', 'wetSafe');
   addSlider(sec, 'Ink is wet for (s)', 'dryTime', 10, 1800, 10,
     'Strokes that lie on one another are drawn at least this long apart, in coats, and the pen ' +
-    'works elsewhere meanwhile. <code>vpype-process.sh</code> leaves the order of such a file ' +
-    'alone; any other <code>linesort</code> would undo it.', reorder);
+    'works elsewhere meanwhile. Another program that sorts the lines would undo it.', reorder);
   addCheckbox(sec, 'Follow the sliders live', 'liveUpdate', () => syncUrl());
   addCheckbox(sec, 'Show the margin, the middle and the cut guides', 'showGuides', () => { drawPreview(); syncUrl(); });
   createButton('Download SVG [everything]').parent(sec).class('primary')
@@ -6192,7 +6361,7 @@ function setVisible(key, on) {
 
 // A scene is the whole picture, but not how the sheet is to be cut out or put out: the cut
 // guides and the output switches stay as they are.
-const SCENE_KEEPS = ['cropMarks', 'cropMarkAt', 'cropMarkGap', 'optimiseOrder', 'wetSafe', 'dryTime', 'liveUpdate',
+const SCENE_KEEPS = ['cropMarks', 'cropMarkAt', 'cropMarkGap', 'optimiseOrder', 'joinStrokes', 'wetSafe', 'dryTime', 'liveUpdate',
   'showGuides', 'pngDpi'];
 
 function applyScene(sc) {
@@ -6458,9 +6627,7 @@ function placeMarks(groups) {
 
 function svgFile(groups, tag) {
   const [W, H] = paperDims();
-  // The groups numbered as they stand in the file: vpype takes the first number in a label for
-  // its layer, sorts the strokes within a layer and writes the layers by number — so the plot
-  // keeps this order through vpype-process.sh.
+  // The groups are numbered as they stand in the file, the order they are drawn in.
   const marks = placeMarks(groups);
   let body = marks || '', n = marks ? 1 : 0;
   for (const [keep, pen, id] of groups) {
@@ -6470,7 +6637,6 @@ function svgFile(groups, tag) {
   if (!body) return null;
   return `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<!-- ${metaComment().replace(/--/g, '- -')} pass=${tag} -->\n` +
-    (plan.wet !== undefined ? '<!-- plot-order: keep -->\n' : '') +
     `<!-- ${location.origin === 'null' ? '' : location.origin}${location.pathname}` +
     `#${encodeState().replace(/--/g, '-%2D')} -->\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ` +
@@ -6486,8 +6652,7 @@ function exportSvg(what) {
     alert('Nothing to export — no line is left on this sheet.');
     return;
   }
-  // the cut guides in a group of their own ahead of their pen's lines, so that vpype, which
-  // sorts the strokes inside a group, cannot mix them in
+  // the cut guides in a group of their own ahead of their pen's lines
   const guides = j => shapes.lay[j] === L_GUIDES, rest = j => shapes.lay[j] !== L_GUIDES;
   const penGroups = i => [[guides, i, `cut-guides-${penId(i)}`], [rest, i, penId(i)]];
   const files = [];

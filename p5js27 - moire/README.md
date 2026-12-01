@@ -117,8 +117,18 @@ Everything is in millimetres at 1:1, no fills, no background. The cut guides are
 in a group of their own, with the first pen in use. A file that would not reach the corners of
 the sheet repeats the dots there, so plotly puts all files of one sheet on the same spot — a
 moiré shows a layer half a millimetre off. **Never over wet ink** orders the crossing strokes of
-one pen into coats; such a file says `plot-order: keep` and `vpype-process.sh` leaves its order
-alone.
+one pen into coats. The file goes straight to plotly, which draws the strokes in its order.
+
+**Join the strokes that meet** (on by default) makes one stroke of two of a pen and layer that
+end within 0.05 mm of each other, before the order is settled: sorted into coats, one of the two
+might come an hour after the other, and the pen would be lifted for nothing. Two ends at a place
+are joined, the rest left, so no stroke runs twice through one spot. While the pen is kept off wet
+ink a join is refused where the two would lie on one another, between long strokes, and at a
+corner of strokes that are not short; and where fewer than one stroke in fifty would go, the
+order is left as it was. Not a millimetre of what is drawn changes but the joints themselves.
+
+plotly slows the pen down at every corner sharper than 20°, so rings, arcs and waves are drawn in
+pieces that turn less than that.
 
 On a screen fine lines beat against the pixels as well: zoom the browser before trusting a
 fringe that moves with the window. Those on paper do not.

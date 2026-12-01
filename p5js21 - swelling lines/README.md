@@ -405,10 +405,8 @@ The cut guides are a layer of their own in the pen that plots first: they are in
 **everything** and in that one pen's file, so they are plotted once (but see the place marks
 below). Every group carries an
 `inkscape:label` that starts with its place in the file (`1 cut-guides-pen1-black`,
-`2 pen1-black`, …). `vpype` takes that number for its layer, sorts the strokes only within
-a layer and writes the layers by number, so after `vpype-process.sh` the dots are still the
-first thing plotted. A dot is a 0.01 mm stub pointing into the sheet: one lying along the
-bottom or the right edge would be cropped away by `vpype read`.
+`2 pen1-black`, …), so the dots are the first thing plotted. A dot is a 0.01 mm stub pointing
+into the sheet.
 
 `plotly` puts the top left corner of what a file *draws* — not of its sheet — under the pen,
 and shrinks the drawing if it must. So a file that would not reach as far as the whole sheet's
@@ -437,10 +435,17 @@ then keeps the way through the air short:
 - The clock is each pen's own, and counts 60 mm/s; a slower plotter only dries the ink longer.
 
 The order comes from a worker a moment after the sheet is left alone; an export waits for it.
-The header of such a file says `plot-order: keep`, and the repository's `vpype-process.sh`
-then leaves out `linesort` and `linemerge`, which would undo it. With it off the order is
-greedy nearest-neighbour over the endpoints and `vpype-process.sh` sorts as ever. A hop the pen
-stays down over is written as a line, so the path goes on. The header comment of every file carries the link that rebuilds the sheet.
+With it off the order is greedy nearest-neighbour over the endpoints. A hop the pen stays down over is written as a line, so the path goes on. The header comment of every file carries the link that rebuilds the sheet.
+
+**Join the strokes that meet** (on by default) makes one stroke of two of a pen and layer that
+end within 0.05 mm of each other, before the order is settled: sorted into coats, one of the two
+might come an hour after the other, and the pen would be lifted for nothing. Two ends at a place
+are joined, the rest left, so no stroke runs twice through one spot. While the pen is kept off wet
+ink a join is refused where the two would lie on one another, between long strokes, and at a
+corner of strokes that are not short; and where fewer than one stroke in fifty would go, the
+order is left as it was. Not a millimetre of what is drawn changes but the joints themselves.
+On a cloth or a land nothing is joined while the pen keeps off wet ink: crowded together, joined
+strokes would lie on it more often.
 
 ## What the sheet costs
 
