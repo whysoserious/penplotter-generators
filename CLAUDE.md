@@ -38,10 +38,15 @@ niżej. Zanim zaczniesz pisać:
   i notatki w pamięci — i przejmij to, co już działa: hash URL jako dokument,
   sidebar ze zwijanymi sekcjami, sloty piór, sink z przycinaniem do pola pióra,
   zachłanną kolejność kresek, eksport SVG (wszystko / po piórze / po warstwie)
-  i PNG, statystyki z czasem plotowania. Najświeższe wzorce są w p5js17–p5js18.
+  i PNG, statystyki z czasem plotowania. Najświeższe wzorce są w p5js21 i p5js27.
 - **Dużo opcji konfiguracji.** Każdy istotny parametr na suwaku albo w selekcie,
   z krótką notką, do tego gotowe sceny/presety na start, klawisze i mysz na sheecie.
   README opisuje parametry i to, jak generator działa.
+- **Zawsze komplet sekcji Paper i Pens z p5js21** (rozmiary A/B i custom, orientacja,
+  margines, ton i kolor papieru, ramka, kropki do cięcia; pióro na warstwę, sloty
+  z rodzajem, szerokością i kolorem) oraz często używane opcje: sceny, seed z Roll,
+  zoom, kolejność kresek, mokry tusz, live update, dpi, Copy link, Reset. **Domyślne
+  pióro: 0.35 mm.**
 - **Pióra, które są w szufladzie:** tylko rapidografy, **czarny i czerwony**,
   każdy w czterech grubościach: **0.25, 0.35, 0.5 i 1.0 mm**. Markerów nie ma —
   nie dawaj ich do wartości domyślnych ani scen (mogą zostać do wyboru jako

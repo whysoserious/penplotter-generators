@@ -387,8 +387,36 @@ function surprise() {
   }
   lastScene = '';
   handLayer = 2;
-  refreshControls();
+  checkHand();
   update();
+  if (!tuneMoire()) refreshControls();
+}
+
+// Back to where the moiré is seen: what a layer differs by from layer 1 is made less while the
+// fringes between the two are narrower than a few lines, and more while there is hardly one.
+function tuneMoire() {
+  const s = settings;
+  let did = false;
+  for (let round = 0; round < 8; round++) {
+    let off = false;
+    for (let k = 2; k <= NL; k++) {
+      if (!s[`l${k}On`]) continue;
+      const m = MOIRE.find(q => q.kind === 'fringes' && q.b === k && s[`l${q.a}On`] && q.a === Math.min(...MOIRE.map(w => w.a)));
+      if (!m) continue;
+      const f = m.lines < 4.5 ? Math.max(0.15, m.lines / 6) : m.span < 0.8 ? 2 : 1;
+      if (f === 1) continue;
+      off = did = true;
+      const o = m.a, mix = (key, to) => { s[`l${k}${key}`] = +(to + (s[`l${k}${key}`] - to) * f).toFixed(3); };
+      mix('Turn', s[`l${k}Pat`] === SAME ? 0 : s[`l${o}Turn`]);
+      mix('X', s[`l${o}X`]); mix('Y', s[`l${o}Y`]);
+      mix('Pitch', s[`l${o}Pitch`]);
+      if (f > 1 && s[`l${k}Turn`] === 0 && s[`l${k}Pitch`] === s[`l${o}Pitch`]) s[`l${k}Turn`] = 1;
+    }
+    if (!off) break;
+    update();
+  }
+  if (did) { refreshControls(); syncUrl(); }
+  return did;
 }
 
 const setters   = {};
@@ -3287,6 +3315,7 @@ function attachKeys() {
       case 'N': nextLand(-1); break;
       case 't': case 'T': toggleRelief(); break;
       case 'd': case 'D': surprise(); break;
+      case 'm': case 'M': tuneMoire(); break;
       case 'f': case 'F':
         s.fringeLines = FRINGE_LINES[(FRINGE_LINES.indexOf(s.fringeLines) + 1) % FRINGE_LINES.length];
         refreshControls(); update(); break;
@@ -3447,7 +3476,7 @@ function buildControls() {
     '<div><kbd>P</kbd> its next pattern (with <kbd>shift</kbd> back)</div>' +
     '<div><kbd>alt</kbd>+<kbd>drag</kbd> slide the land under them all · <kbd>N</kbd> next land · <kbd>T</kbd> seen in relief</div>' +
     '<div><kbd>ctrl</kbd>+<kbd>wheel</kbd> zoom the drawing · <kbd>ctrl</kbd>+<kbd>drag</kbd> or the middle button move it · <kbd>Z</kbd> in, <kbd>shift</kbd>+<kbd>Z</kbd> out · <kbd>V</kbd> all of it</div>' +
-    '<div><kbd>S</kbd> next scene, <kbd>shift</kbd>+<kbd>S</kbd> back · <kbd>D</kbd> the dice · <kbd>F</kbd> fringe lines</div>' +
+    '<div><kbd>S</kbd> next scene, <kbd>shift</kbd>+<kbd>S</kbd> back · <kbd>D</kbd> the dice · <kbd>M</kbd> bring the moiré back · <kbd>F</kbd> fringe lines</div>' +
     '<div><kbd>R</kbd> new seed · <kbd>[</kbd> <kbd>]</kbd> step it · <kbd>X</kbd> cut guides · <kbd>G</kbd> guides</div>');
 
   sec = addSection(root, 'Scene');
@@ -3465,6 +3494,9 @@ function buildControls() {
 
   sec = addSection(root, 'The moiré');
   moireDiv = createDiv('').parent(sec).class('stats');
+  createButton('Bring the moiré back').parent(sec).mousePressed(tuneMoire);
+  addNote(sec, 'Where the layers differ so much that the fringes are too fine to see, or so little that there are none, ' +
+    'their difference from layer 1 is scaled until there are. <b>M</b>.');
   addSlider(sec, 'Pitch of the lines (mm)', 'pitch', 0.5, 20, 0.05,
     'From one line to the next, for every layer — each takes a percentage of it. Marks want more: 3 mm or so.');
   addSlider(sec, 'Everything turned (°)', 'angle', -180, 180, 0.5, '0 — straight lines stand upright.');
