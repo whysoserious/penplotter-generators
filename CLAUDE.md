@@ -128,5 +128,5 @@ ani łączenia, ani hatch-filla — to zadanie generatora. Skaluje rysunek
 tylko w dół (gdy nie mieści się w polu maszyny), nigdy w górę, a lewy górny róg
 rysunku ląduje pod aktualną pozycją głowicy.
 
-W tamtym repo obowiązuje jego `CLAUDE.md` i **commituje się tam tylko na wyraźną
-prośbę** — odwrotnie niż tutaj. Mapa obu projektów: `../CLAUDE.md`.
+W tamtym repo obowiązuje jego `CLAUDE.md`; **commituje się i pushuje tam też samemu,
+bez pytania**. Mapa obu projektów: `../CLAUDE.md`.
