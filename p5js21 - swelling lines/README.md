@@ -150,6 +150,35 @@ drawn instead of lifted over. Up to 100 % the hop lies inside ink that is there 
 nothing shows — and the passes of a ribbon, whose ends are a pass apart, become one stroke
 drawn back and forth. It cuts the pen's ups and downs to about a third.
 
+**Fill the black evenly** (on by default). Where a pen's strokes run together into black and
+lie on one another many times over — above all the passes of ribbons a cloth crowds into its
+folds — the preview shows plain black, but the paper does not: it gets a heap of separate,
+wet, shiny strokes with hairs of paper between them. Such black is taken out and filled again
+with **rings a pass apart**, each the same distance in from the edge of the black: the outer
+one half a nib in, so the ink reaches the edge and no further, the next a pass further in, and
+so on to the middle. On the sheet the ink then lies once and evenly, follows the shape of the
+black, and the lines that run into it are cut at its edge.
+
+- The black is found on a raster of the pen's ink (up to 10 pixels a millimetre): hairs of
+  paper thinner than a pixel and a half count as ink, and only black at least two nibs wide
+  is a zone.
+- **Where the ink lies (× over)** (1.4): a zone is filled again only if the length of line in
+  it, times the nib, is this many times its area. Black inked evenly lies about 1.2 over, so a
+  ribbon on a flat sheet is left as it is; lower takes in more of it.
+- Where the black is a little wider than the last ring reaches, a strip would be left down its
+  middle; a ring half a pass further in covers it, there only.
+- The rings are smoothed of the raster's steps, so their corners slow the plotter no more than
+  the lines did. The edge lands within about 0.05 mm of where the old black ended.
+- Patches of black smaller than 50 nib² (the tips of a zigzag, a crossing) are left as they are.
+- It is worked out in the worker, together with the order, a moment after the sheet is left
+  alone, and an export waits for it; the panel says in how many places and how much line it
+  took. A flat sheet mostly has nothing to fill. On the cloth scenes a third to a half of the
+  line goes, and the plot is shorter for it — the plotted A2 cloth this was made for: 418 m of
+  line and about 4 h 55 min became 303 m and 4 h 10 min, even though the pen goes down more
+  often, at every edge of the black a line runs into.
+- Down the middle of a wide band two rings can still stand a few hundredths of a millimetre too
+  far apart; the ink closes that on paper.
+
 ### Bending
 
 All of it pushes a line sideways, across itself, before the picture is read under it:

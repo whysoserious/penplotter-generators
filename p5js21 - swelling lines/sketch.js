@@ -153,6 +153,8 @@ const settings = {
   // ink
   ink: 'solid',
   passes: 85,           // % of the nib between two passes
+  solidFill: true,      // black where the ink piles up is filled again, evenly
+  solidDepth: 1.4,      // × — how deep the ink must lie for that
   stitch: 1.2,          // mm — a zigzag's swing, a ladder's rung
   penDown: 100,         // % of the nib — a hop shorter than this is drawn, not lifted over
 
@@ -474,6 +476,7 @@ let photoNote, fnNote;
 
 let area    = null;          // the margin box, in mm — the picture
 let shapes  = null;          // { pts, off, ink, lay } — polylines in mm
+let built   = null;          // the same as they were built, before the black was filled again
 let strokes = 0;
 let plan    = null;          // { order, flip, ink, travel, downs }
 let perPen  = null;
@@ -743,9 +746,9 @@ function update() {
     return;
   }
   strokes = 0;
-  shapes = plan = perPen = perLayer = null;
+  shapes = built = plan = perPen = perLayer = null;
 
-  shapes = buildShapes();
+  shapes = built = buildShapes();
   strokes = shapes ? shapes.off.length - 1 : 0;
   if (strokes > MAX_STROKES) shapes = null;
   else if (shapes) plan = orderShapes(shapes);
@@ -4262,6 +4265,17 @@ function cropMarkDots() {
   }
 }
 
+function countShapes(S2) {
+  perPen = [];
+  for (let i = 0; i < SLOTS; i++) perPen.push({ strokes: 0, ink: 0, downs: 0 });
+  perLayer = LAYERS.map(() => ({ strokes: 0, ink: 0, pens: new Set() }));
+  for (let i = 0; i < S2.ink.length; i++) {
+    perPen[S2.ink[i]].strokes++;
+    perLayer[S2.lay[i]].strokes++;
+    perLayer[S2.lay[i]].pens.add(S2.ink[i]);
+  }
+}
+
 function buildShapes() {
   area = drawArea();
   if (area.w < 2 || area.h < 2) return null;
@@ -4305,20 +4319,412 @@ function buildShapes() {
   let S2 = SINK;
   // crowded on a cloth, joined strokes lie on one another's wet ink: there they wait apart
   if (s.joinStrokes && !coarse && !(CLOTH && wetOn()) && S2.ink.length <= MAX_STROKES) S2 = joinStrokes(S2, penW, wetOn());
-  perPen = [];
-  for (let i = 0; i < SLOTS; i++) perPen.push({ strokes: 0, ink: 0, downs: 0 });
-  perLayer = LAYERS.map(() => ({ strokes: 0, ink: 0, pens: new Set() }));
-  for (let i = 0; i < S2.ink.length; i++) {
-    perPen[S2.ink[i]].strokes++;
-    perLayer[S2.lay[i]].strokes++;
-    perLayer[S2.lay[i]].pens.add(S2.ink[i]);
-  }
+  countShapes(S2);
   return {
     pts: Float64Array.from(S2.pts),
     off: Int32Array.from(S2.off),
     ink: Int32Array.from(S2.ink),
     lay: Int32Array.from(S2.lay),
   };
+}
+
+////////////////////////////////////////////////////////////////////////////////////////
+// Black, filled evenly
+//
+// Where a pen's ink runs together into black and lies there on itself many times over — the
+// passes of ribbons a cloth crowds into its folds, lines piled on lines — the paper does not
+// come out black: it comes out as a heap of separate strokes, wet and shiny, with hairs of
+// paper between them. Such black is taken out, and the place filled again with rings a pass
+// apart, each the same distance in from the edge of the black: the first half a nib in, so
+// the ink reaches the edge and no further; the next a pass further in, and so on to the
+// middle. The ink then lies once, evenly, on the sheet, and goes the way the black does.
+//
+// It is worked out on a raster of the pen's ink: the ink, with hairs thinner than a pixel and
+// a half closed; the black that is a zone at least two nibs wide (opened by a nib); how deep
+// the ink lies in each zone (the length of line in it, times the nib, over its area) — only
+// those deeper than asked and bigger than 50 nib² are filled; and how far in from the edge of the black each place
+// is, whose level lines are the rings. Where the black is a little wider than the last ring
+// reaches, a strip is left down its middle, and a ring half a pass further in, there only,
+// covers it. The strokes are cut where they enter a zone filled.
+//
+// Pure — it runs in a worker, made from its source, or here when an export will not wait.
+
+const SOLID_LAYERS = [L_LINES, L_ECHO, L_EDGE, L_CONTOUR];
+const SOLID_CELLS = 16e6;          // the most pixels a pen's ink is rastered into
+const SOLID_RES = 10;              // and the most per mm
+const SOLID_BIAS = 0.3;            // of a pixel — how far the rings are moved in, to meet the edge of the black
+const SOLID_LEAST = 50;            // nib² — a smaller patch of black is left as it is: the tip of a zigzag, a crossing
+const SOLID_SMOOTH = 6;            // rounds of taking the raster's steps out of a ring
+const SOLID_TOL = 0.006;           // mm — how far a ring may then be straightened
+
+// The squared distance to the nearest target, in place: f is 0 at the targets and Infinity
+// elsewhere (Felzenszwalb and Huttenlocher: lower envelopes of parabolas, along the columns
+// and then along the rows).
+function solidEdt(f, w, h, V, Z, G) {
+  const pass = (o, st, len) => {
+    let k = -1;
+    for (let q = 0; q < len; q++) {
+      const gq = f[o + q * st];
+      G[q] = gq;
+      if (gq === Infinity) continue;
+      let s = -Infinity;
+      while (k >= 0) {
+        const p = V[k];
+        s = ((gq + q * q) - (G[p] + p * p)) / (2 * (q - p));
+        if (s <= Z[k]) k--; else break;
+      }
+      if (k < 0) s = -Infinity;
+      k++; V[k] = q; Z[k] = s;
+    }
+    if (k < 0) return;
+    Z[k + 1] = Infinity;
+    let j = 0;
+    for (let q = 0; q < len; q++) {
+      while (Z[j + 1] < q) j++;
+      const p = V[j];
+      f[o + q * st] = (q - p) * (q - p) + G[p];
+    }
+  };
+  for (let x = 0; x < w; x++) pass(x, w, h);
+  for (let y = 0; y < h; y++) pass(y * w, 1, w);
+}
+
+// The level lines of F at L0, L0 + s, L0 + 2s, ... — F sampled at the pixel centres, the
+// centre of pixel i at i, and no edge between two of them crossing two levels. allow(cell, k),
+// if given, says through which cells (by their top-left pixel) the line on level k is
+// followed; elsewhere it ends. Each line is followed from the first edge it crosses, both
+// ways round, so each comes out once, closed or open: [{ xy: [x, y, x, y, ...], k }].
+function solidTrace(F, w, h, L0, s, allow) {
+  const seen = new Uint8Array(2 * w * h), out = [];
+  const lvl = (a, b) => {
+    const lo = a < b ? a : b, hi = a < b ? b : a;
+    const k = Math.floor((hi - L0) / s);
+    return k >= 0 && L0 + k * s > lo ? k : -1;
+  };
+  // edge 2p runs from pixel p to the next on the right, edge 2p + 1 to the next one down
+  const exit = (c, e, L) => {
+    const a = F[c], b = F[c + 1], cc = F[c + w + 1], d = F[c + w];
+    const A = a >= L, B = b >= L, C = cc >= L, D = d >= L;
+    const E = [2 * c, 2 * (c + 1) + 1, 2 * (c + w), 2 * c + 1], cut = [];
+    if (A !== B) cut.push(E[0]);
+    if (B !== C) cut.push(E[1]);
+    if (D !== C) cut.push(E[2]);
+    if (A !== D) cut.push(E[3]);
+    if (cut.length === 2) return cut[0] === e ? cut[1] : cut[1] === e ? cut[0] : -1;
+    if (cut.length !== 4) return -1;
+    const mid = (a + b + cc + d) / 4 >= L;      // a saddle: the middle says which go together
+    const pairs = mid === A ? [[cut[0], cut[1]], [cut[2], cut[3]]] : [[cut[0], cut[3]], [cut[1], cut[2]]];
+    for (const [x, y] of pairs) { if (x === e) return y; if (y === e) return x; }
+    return -1;
+  };
+  const across = (c, e) => {
+    const p = e >> 1, ci = c % w, cj = (c - ci) / w;
+    if (e & 1) {
+      const left = p % w === ci;
+      if (left ? ci === 0 : ci + 2 >= w) return -1;
+      return left ? c - 1 : c + 1;
+    }
+    const up = p === c;
+    if (up ? cj === 0 : cj + 2 >= h) return -1;
+    return up ? c - w : c + w;
+  };
+  const point = (e, L, xy) => {
+    const p = e >> 1, q = (e & 1) ? p + w : p + 1, a = F[p], t = (L - a) / (F[q] - a);
+    const pi = p % w, pj = (p - pi) / w;
+    if (e & 1) xy.push(pi, pj + t); else xy.push(pi + t, pj);
+  };
+  const run = (e0, c0, k, L, xy) => {           // true if it came back round to e0
+    let e = e0, c = c0;
+    for (;;) {
+      if (c < 0 || (allow && !allow(c, k))) return false;
+      const x = exit(c, e, L);
+      if (x < 0) return false;
+      if (x === e0 || seen[x]) return x === e0;
+      seen[x] = 1;
+      point(x, L, xy);
+      c = across(c, x);
+      e = x;
+    }
+  };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const p = j * w + i, fp = F[p];
+    for (let v = 0; v < 2; v++) {
+      if (v === 0 ? i + 1 >= w : j + 1 >= h) continue;
+      const fq = F[v ? p + w : p + 1];
+      if (fp < L0 && fq < L0) continue;
+      const e = 2 * p + v;
+      if (seen[e]) continue;
+      const k = lvl(fp, fq);
+      if (k < 0) continue;
+      const cA = v ? (i > 0 && j + 1 < h ? p - 1 : -1) : (j > 0 && i + 1 < w ? p - w : -1);
+      const cB = (i + 1 < w && j + 1 < h) ? p : -1;
+      if (allow && !((cA >= 0 && allow(cA, k)) || (cB >= 0 && allow(cB, k)))) continue;
+      const L = L0 + k * s;
+      seen[e] = 1;
+      const fw = [];
+      point(e, L, fw);
+      if (run(e, cB, k, L, fw)) { fw.push(fw[0], fw[1]); out.push({ xy: fw, k }); continue; }
+      const bw = [];
+      run(e, cA, k, L, bw);
+      const xy = [];
+      for (let t = bw.length - 2; t >= 0; t -= 2) xy.push(bw[t], bw[t + 1]);
+      for (const z of fw) xy.push(z);
+      if (xy.length >= 4) out.push({ xy, k });
+    }
+  }
+  return out;
+}
+
+// Douglas–Peucker on [x, y, ...].
+function solidSimplify(xy, tol) {
+  const n = xy.length / 2;
+  if (n < 3) return xy;
+  const keep = new Uint8Array(n);
+  keep[0] = keep[n - 1] = 1;
+  const st = [0, n - 1];
+  while (st.length) {
+    const b = st.pop(), a = st.pop();
+    const ax = xy[2 * a], ay = xy[2 * a + 1], dx = xy[2 * b] - ax, dy = xy[2 * b + 1] - ay;
+    const L = Math.hypot(dx, dy);
+    let far = -1, fd = tol;
+    for (let i = a + 1; i < b; i++) {
+      const px = xy[2 * i] - ax, py = xy[2 * i + 1] - ay;
+      const d = L > 0 ? Math.abs(px * dy - py * dx) / L : Math.hypot(px, py);
+      if (d > fd) { fd = d; far = i; }
+    }
+    if (far >= 0) { keep[far] = 1; st.push(a, far, far, b); }
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(xy[2 * i], xy[2 * i + 1]);
+  return out;
+}
+
+// The steps of a line traced on a raster, taken out: each point moved toward the middle of
+// its two neighbours, so many times over. A closed line (its last point on its first) goes
+// round; an open one keeps its ends.
+function solidSmooth(xy, times) {
+  const n = xy.length / 2, closed = n > 3 && xy[0] === xy[2 * n - 2] && xy[1] === xy[2 * n - 1];
+  const m = closed ? n - 1 : n;
+  if (m < 3) return;
+  const t = new Float64Array(2 * m);
+  for (let k = 0; k < times; k++) {
+    for (let i = 0; i < m; i++) {
+      if (!closed && (i === 0 || i === m - 1)) { t[2 * i] = xy[2 * i]; t[2 * i + 1] = xy[2 * i + 1]; continue; }
+      const a = closed ? (i + m - 1) % m : i - 1, b = closed ? (i + 1) % m : i + 1;
+      t[2 * i] = (xy[2 * a] + 2 * xy[2 * i] + xy[2 * b]) / 4;
+      t[2 * i + 1] = (xy[2 * a + 1] + 2 * xy[2 * i + 1] + xy[2 * b + 1]) / 4;
+    }
+    for (let i = 0; i < 2 * m; i++) xy[i] = t[i];
+  }
+  if (closed) { xy[2 * n - 2] = xy[0]; xy[2 * n - 1] = xy[1]; }
+}
+
+// Marks in M every pixel whose centre is within R (pixels) of the segment a → a + d.
+function solidStamp(M, w, h, ax, ay, dx, dy, R) {
+  const L2 = dx * dx + dy * dy, R2 = R * R;
+  const i0 = Math.max(0, Math.floor(Math.min(ax, ax + dx) - R)), i1 = Math.min(w - 1, Math.ceil(Math.max(ax, ax + dx) + R));
+  const j0 = Math.max(0, Math.floor(Math.min(ay, ay + dy) - R)), j1 = Math.min(h - 1, Math.ceil(Math.max(ay, ay + dy) + R));
+  for (let j = j0; j <= j1; j++) {
+    const py = j + 0.5 - ay;
+    for (let i = i0; i <= i1; i++) {
+      const px = i + 0.5 - ax;
+      let t = L2 > 0 ? (px * dx + py * dy) / L2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = px - t * dx, ey = py - t * dy;
+      if (ex * ex + ey * ey <= R2) M[j * w + i] = 1;
+    }
+  }
+}
+
+// J: { pts, off, ink, lay, nibs, step (a pass, of the nib), depth, layers, cells, res, bias, smooth, tol,
+// least }.
+// The strokes come back cut, the rings after them, and what was done.
+function solidRefill(J) {
+  const { pts, off, ink, lay } = J, n = ink.length, t0 = Date.now();
+  const stats = { zones: 0, area: 0, before: 0, after: 0, ms: 0 };
+  const fills = new Set(J.layers), byPen = new Map();
+  for (let i = 0; i < n; i++) {
+    if (!fills.has(lay[i])) continue;
+    const a = byPen.get(ink[i]);
+    if (a) a.push(i); else byPen.set(ink[i], [i]);
+  }
+  const cutOf = new Map();               // a stroke cut → the pieces of it kept
+  const added = [];                      // [pen, layer, xy]
+  for (const [pen, list] of byPen) {
+    const nib = J.nibs[pen], s = J.step * nib;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const i of list) for (let q = off[i]; q < off[i + 1]; q++) {
+      const x = pts[2 * q], y = pts[2 * q + 1];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const pad = 2 * nib + 1;
+    x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+    const r = Math.min(J.res, Math.sqrt(J.cells / ((x1 - x0) * (y1 - y0))));
+    const w = Math.ceil((x1 - x0) * r), h = Math.ceil((y1 - y0) * r), N = w * h;
+    if (N < 16 || nib * r < 2) continue;        // a nib under two pixels is not drawn true enough
+    const hair = 1.5 / r, rho = nib;
+    const E = new Float32Array(N);
+    const T = new Int32Array(N);               // the stack of the labelling, then the half rings wanted
+    const M = Math.max(w, h), V = new Int32Array(M), Z = new Float64Array(M + 1), G = new Float64Array(M);
+    // the ink, half the hair wider
+    const ink8 = new Uint8Array(N), R = (nib / 2 + hair / 2) * r;
+    for (const i of list) {
+      const a = off[i], b = off[i + 1];
+      if (b - a === 1) { solidStamp(ink8, w, h, (pts[2 * a] - x0) * r, (pts[2 * a + 1] - y0) * r, 0, 0, R); continue; }
+      for (let q = a; q + 1 < b; q++) {
+        const ax = (pts[2 * q] - x0) * r, ay = (pts[2 * q + 1] - y0) * r;
+        solidStamp(ink8, w, h, ax, ay, (pts[2 * q + 2] - x0) * r - ax, (pts[2 * q + 3] - y0) * r - ay, R);
+      }
+    }
+    // the black that is a zone: deeper in the ink than half the hair and rho, and rho round that
+    for (let q = 0; q < N; q++) E[q] = ink8[q] ? Infinity : 0;
+    solidEdt(E, w, h, V, Z, G);
+    const deep = (hair / 2 + rho) * r, deep2 = deep * deep;
+    for (let q = 0; q < N; q++) E[q] = E[q] > deep2 ? 0 : Infinity;
+    solidEdt(E, w, h, V, Z, G);
+    const rp2 = (rho * r) * (rho * r);
+    const lab = new Int32Array(N);
+    for (let q = 0; q < N; q++) lab[q] = E[q] <= rp2 ? -1 : 0;
+    const zones = [];
+    for (let q = 0; q < N; q++) {
+      if (lab[q] !== -1) continue;
+      const id = zones.length + 1;
+      let sp = 0, area = 0;
+      T[sp++] = q; lab[q] = id;
+      while (sp) {
+        const c = T[--sp], cx = c % w;
+        area++;
+        if (cx > 0 && lab[c - 1] === -1) { lab[c - 1] = id; T[sp++] = c - 1; }
+        if (cx < w - 1 && lab[c + 1] === -1) { lab[c + 1] = id; T[sp++] = c + 1; }
+        if (c >= w && lab[c - w] === -1) { lab[c - w] = id; T[sp++] = c - w; }
+        if (c + w < N && lab[c + w] === -1) { lab[c + w] = id; T[sp++] = c + w; }
+      }
+      zones.push({ id, area: area / (r * r), ink: 0, lay: new Map(), fill: false });
+    }
+    if (!zones.length) continue;
+    // how deep the ink lies in each
+    for (const i of list) for (let q = off[i]; q + 1 < off[i + 1]; q++) {
+      const ax = pts[2 * q], ay = pts[2 * q + 1], dx = pts[2 * q + 2] - ax, dy = pts[2 * q + 3] - ay;
+      const L = Math.hypot(dx, dy);
+      if (!L) continue;
+      const m = Math.max(1, Math.ceil(L * r));
+      for (let k = 0; k < m; k++) {
+        const t = (k + 0.5) / m;
+        const id = lab[Math.floor((ay + dy * t - y0) * r) * w + Math.floor((ax + dx * t - x0) * r)];
+        if (id > 0) {
+          const z = zones[id - 1];
+          z.ink += L / m;
+          z.lay.set(lay[i], (z.lay.get(lay[i]) || 0) + L / m);
+        }
+      }
+    }
+    const fillOf = new Uint8Array(zones.length + 1), layerOf = new Int32Array(zones.length + 1);
+    let any = false;
+    for (const z of zones) {
+      if (z.area < J.least * nib * nib || z.ink * nib / z.area < J.depth) continue;
+      z.fill = any = true;
+      fillOf[z.id] = 1;
+      stats.zones++; stats.area += z.area; stats.before += z.ink;
+      let most = -1;
+      for (const [l, v] of z.lay) if (v > most) { most = v; layerOf[z.id] = l; }
+    }
+    if (!any) continue;
+    // how far in from the edge of the black, in mm, wherever it is filled
+    for (let q = 0; q < N; q++) E[q] = fillOf[lab[q]] ? Infinity : 0;
+    solidEdt(E, w, h, V, Z, G);
+    const half = 0.5 / r;
+    for (let q = 0; q < N; q++) E[q] = fillOf[lab[q]] ? Math.sqrt(E[q]) / r - half : -half;
+    // the rings — in classes, if a pass is under a pixel, so no edge crosses two of them
+    const L0 = nib / 2 + J.bias / r, classes = Math.max(1, Math.ceil(1.05 / (s * r)));
+    const rings = [];
+    for (let c = 0; c < classes; c++) for (const t of solidTrace(E, w, h, L0 + c * s, classes * s, null)) rings.push(t.xy);
+    // the strip left down the middle, and half rings over it
+    if (J.step <= 1) {
+      const cov = ink8.fill(0), Rr = nib / 2 * r * 0.9;
+      for (const xy of rings) for (let p = 0; p + 3 < xy.length; p += 2) {
+        solidStamp(cov, w, h, xy[p] + 0.5, xy[p + 1] + 0.5, xy[p + 2] - xy[p], xy[p + 3] - xy[p + 1], Rr);
+      }
+      const want = T.fill(-1), gr = Math.ceil(nib * r) + 1;
+      let gaps = 0;
+      for (let q = 0; q < N; q++) {
+        if (cov[q] || E[q] < L0) continue;
+        gaps++;
+        const k = Math.floor((E[q] - L0) / s), ci = q % w, cj = (q - ci) / w;
+        for (let j = Math.max(0, cj - gr); j <= Math.min(h - 1, cj + gr); j++) {
+          for (let i = Math.max(0, ci - gr); i <= Math.min(w - 1, ci + gr); i++) {
+            if (want[j * w + i] < k) want[j * w + i] = k;
+          }
+        }
+      }
+      if (gaps) {
+        for (let c = 0; c < classes; c++) {
+          const ok = (cell, k) => want[cell] === k * classes + c;
+          for (const t of solidTrace(E, w, h, L0 + s / 2 + c * s, classes * s, ok)) rings.push(t.xy);
+        }
+      }
+    }
+    for (const xy of rings) {
+      const id = lab[Math.round(xy[1]) * w + Math.round(xy[0])];
+      solidSmooth(xy, J.smooth);
+      for (let p = 0; p < xy.length; p += 2) { xy[p] = x0 + (xy[p] + 0.5) / r; xy[p + 1] = y0 + (xy[p + 1] + 0.5) / r; }
+      const sx = solidSimplify(xy, J.tol);
+      if (sx.length < 4) continue;
+      added.push([pen, id > 0 && fillOf[id] ? layerOf[id] : lay[list[0]], sx]);
+      for (let p = 0; p + 3 < sx.length; p += 2) stats.after += Math.hypot(sx[p + 2] - sx[p], sx[p + 3] - sx[p + 1]);
+    }
+    // the strokes, cut where they enter a zone filled — looked at every half pixel
+    const inside = (x, y) => {
+      const i = Math.floor((x - x0) * r), j = Math.floor((y - y0) * r);
+      return i >= 0 && j >= 0 && i < w && j < h && fillOf[lab[j * w + i]] === 1;
+    };
+    for (const i of list) {
+      const a = off[i], b = off[i + 1];
+      let hit = false;
+      for (let q = a; q < b && !hit; q++) {
+        const ax = pts[2 * q], ay = pts[2 * q + 1];
+        if (inside(ax, ay)) { hit = true; break; }
+        if (q + 1 >= b) break;
+        const dx = pts[2 * q + 2] - ax, dy = pts[2 * q + 3] - ay, m = Math.ceil(Math.hypot(dx, dy) * r * 2);
+        for (let k = 1; k < m; k++) if (inside(ax + dx * k / m, ay + dy * k / m)) { hit = true; break; }
+      }
+      if (!hit) continue;
+      const pieces = [];
+      if (b - a > 1) {
+        let cur = null, pin = inside(pts[2 * a], pts[2 * a + 1]);
+        const end = () => { if (cur && cur.length >= 4) pieces.push(cur); cur = null; };
+        if (!pin) cur = [pts[2 * a], pts[2 * a + 1]];
+        for (let q = a; q + 1 < b; q++) {
+          const ax = pts[2 * q], ay = pts[2 * q + 1], dx = pts[2 * q + 2] - ax, dy = pts[2 * q + 3] - ay;
+          const m = Math.max(1, Math.ceil(Math.hypot(dx, dy) * r * 2));
+          for (let k = 1; k <= m; k++) {
+            const now = inside(ax + dx * k / m, ay + dy * k / m);
+            if (now === pin) continue;
+            const mx = ax + dx * (k - 0.5) / m, my = ay + dy * (k - 0.5) / m;
+            if (now) { cur.push(mx, my); end(); } else cur = [mx, my];
+            pin = now;
+          }
+          if (!pin) cur.push(pts[2 * q + 2], pts[2 * q + 3]);
+        }
+        end();
+      }
+      // a scrap shorter than half a nib, left between two cuts, is not worth the pen going down
+      cutOf.set(i, pieces.filter(p => {
+        let L = 0;
+        for (let k = 0; k + 3 < p.length; k += 2) L += Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]);
+        return L >= nib / 2;
+      }));
+    }
+  }
+  const P = [], O = [0], I = [], Y = [];
+  const put = (xy, pen, layer) => { for (const v of xy) P.push(v); O.push(P.length / 2); I.push(pen); Y.push(layer); };
+  for (let i = 0; i < n; i++) {
+    const c = cutOf.get(i);
+    if (!c) put(pts.subarray(2 * off[i], 2 * off[i + 1]), ink[i], lay[i]);
+    else for (const p of c) put(p, ink[i], lay[i]);
+  }
+  for (const [pen, layer, xy] of added) put(xy, pen, layer);
+  stats.ms = Date.now() - t0;
+  return { pts: Float64Array.from(P), off: Int32Array.from(O), ink: Int32Array.from(I), lay: Int32Array.from(Y), stats };
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -4863,15 +5269,56 @@ function wetPlan(J) {
   return { order, flip, wet, coats };
 }
 
-let wetJob = null;                 // { W, url, shapes, timer }
+// The plain order, when the black was filled again but the pen need not keep off wet ink:
+// each pen's cut guides first, then its strokes, nearest first.
+function plainPlan(J, optimise) {
+  const n = J.ink.length, order = new Int32Array(n), flip = new Uint8Array(n);
+  let at = 0;
+  for (let id = 0; id < J.nibs.length; id++) {
+    const dots = [], rest = [];
+    for (let i = 0; i < n; i++) if (J.ink[i] === id) (J.lay[i] === J.guides ? dots : rest).push(i);
+    let x = 0, y = 0;
+    for (const part of [dots, rest]) {
+      if (!optimise) { for (const i of part) order[at++] = i; continue; }
+      const g = greedy(J, part, x, y);
+      order.set(g.order, at);
+      flip.set(g.flip, at);
+      at += part.length;
+      x = g.px; y = g.py;
+    }
+  }
+  return { order, flip };
+}
+
+// What is left once the strokes are built: the black filled again, and the order that keeps
+// the pen off wet ink. Both take a while, so a worker does them.
+function finishPlan(J) {
+  let sh = J, solid = null;
+  if (J.solid) {
+    const r = solidRefill({ pts: J.pts, off: J.off, ink: J.ink, lay: J.lay, nibs: J.nibs, ...J.solid });
+    solid = r.stats;
+    sh = { pts: r.pts, off: r.off, ink: r.ink, lay: r.lay, guides: J.guides, nibs: J.nibs, dry: J.dry, V: J.V };
+  }
+  const p = J.wet ? wetPlan(sh) : plainPlan(sh, J.optimise);
+  p.solid = solid;
+  if (J.solid) p.shapes = { pts: sh.pts, off: sh.off, ink: sh.ink, lay: sh.lay };
+  return p;
+}
+
+let wetJob = null;                 // { W, timer }
 
 function wetOn() { return settings.optimiseOrder && settings.wetSafe && settings.dryTime > 0; }
+function solidOn() { return !!settings.solidFill; }
+function finishOn() { return wetOn() || solidOn(); }
 
 function wetTask() {
-  return { pts: shapes.pts, off: shapes.off, ink: shapes.ink, lay: shapes.lay, guides: L_GUIDES,
-           nibs: penOrder().map(penW), dry: settings.dryTime,
+  return { pts: built.pts, off: built.off, ink: built.ink, lay: built.lay, guides: L_GUIDES,
+           nibs: penOrder().map(penW), dry: settings.dryTime, wet: wetOn(), optimise: settings.optimiseOrder,
            V: { lift: PEN_CYCLE_S, draw: DRAW_SPEED, travel: TRAVEL_SPEED,
-                cells: WET_CELLS, coats: WET_COATS } };
+                cells: WET_CELLS, coats: WET_COATS },
+           solid: solidOn() ? { step: PASS_STEP, depth: settings.solidDepth, layers: SOLID_LAYERS,
+                                cells: SOLID_CELLS, res: SOLID_RES, bias: SOLID_BIAS,
+                                smooth: SOLID_SMOOTH, tol: SOLID_TOL, least: SOLID_LEAST } : null };
 }
 
 function wetStop() {
@@ -4882,19 +5329,27 @@ function wetStop() {
 }
 
 function wetTake(r) {
-  plan = { order: r.order, flip: r.flip, wet: r.wet, coats: r.coats, ...measurePlan(shapes, r.order, r.flip) };
+  if (r.shapes) {
+    shapes = r.shapes;
+    strokes = shapes.off.length - 1;
+    countShapes(shapes);
+  }
+  plan = { order: r.order, flip: r.flip, wet: r.wet, coats: r.coats, solid: r.solid, done: true,
+           ...measurePlan(shapes, r.order, r.flip) };
 }
 
 // The plain order is there at once; this one comes from a worker when the sheet has been
 // left alone for a moment.
 function wetSoon() {
   wetStop();
-  if (!wetOn() || !shapes || !plan || drag) return;
+  if (!finishOn() || !built || !plan || drag) return;
   const job = wetJob = { W: null, timer: 0 };
   job.timer = setTimeout(() => {
     try {
       const url = URL.createObjectURL(new Blob([
-        `${greedy}\n${wetOrder}\n${wetPlan}\nonmessage = e => postMessage(wetPlan(e.data));`,
+        `${greedy}\n${wetOrder}\n${wetPlan}\n${solidEdt}\n${solidTrace}\n${solidSimplify}\n` +
+        `${solidSmooth}\n${solidStamp}\n${solidRefill}\n${plainPlan}\n${finishPlan}\n` +
+        'onmessage = e => postMessage(finishPlan(e.data));',
       ], { type: 'text/javascript' }));
       job.W = new Worker(url);
       URL.revokeObjectURL(url);
@@ -4914,8 +5369,8 @@ function wetSoon() {
 // Before a file is written the order must be the one asked for.
 function wetNow() {
   wetStop();
-  if (!wetOn() || !shapes || !plan || plan.wet !== undefined) return;
-  wetTake(wetPlan(wetTask()));
+  if (!finishOn() || !built || !plan || plan.done) return;
+  wetTake(finishPlan(wetTask()));
   drawPreview();
   updateStats();
 }
@@ -5546,6 +6001,7 @@ function syncVisibility() {
   const echoOn = s.echo !== 'none';
   const inks = echoOn ? [s.ink, s.echoInk] : [s.ink];
   setVisible('passes', inks.includes('solid') || inks.includes('fan'));
+  setVisible('solidDepth', s.solidFill);
   setVisible('stitch', inks.some(k => ['zigzag', 'wave', 'ladder', 'rungs'].includes(k)));
 
   const src = s.source;
@@ -5671,7 +6127,7 @@ function buildControls() {
   const resync = () => { syncVisibility(); update(); };
   // the same strokes in another order
   const reorder = () => {
-    if (shapes && plan) plan = orderShapes(shapes);
+    if (built && plan) { shapes = built; countShapes(built); plan = orderShapes(shapes); }
     syncVisibility(); wetSoon(); drawPreview(); updateStats(); syncUrl();
   };
   let sec;
@@ -5756,6 +6212,13 @@ function buildControls() {
   addSlider(sec, 'Passes apart (% of the nib)', 'passes', 30, 600, 1,
     '85 closes the paper. Over 100 the passes stand apart: a solid line opens into rings ' +
     'like an onion\'s, a fan into a fan.');
+  addCheckbox(sec, 'Fill the black evenly', 'solidFill');
+  addSlider(sec, 'Where the ink lies (× over)', 'solidDepth', 1, 4, 0.05,
+    'Black where the strokes run together and lie on one another this many times over — a ' +
+    'cloth crowds the passes of its ribbons into the folds — comes out on paper as a heap of ' +
+    'wet strokes with hairs between them. It is taken out and filled again with rings a pass ' +
+    'apart, the outer one half a nib in from the edge of the black. Evenly inked black lies ' +
+    'about 1.2 over; lower takes in more of it.');
   addSlider(sec, 'Swing or rung every (mm)', 'stitch', 0.2, 20, 0.05);
   addSlider(sec, 'Pen kept down over (% of the nib)', 'penDown', 0, 300, 5,
     'A hop shorter than this to the next stroke is drawn instead of lifted over. Up to 100 it ' +
@@ -6254,6 +6717,14 @@ function updateStats() {
         (plan.wet ? `<b>${groupNum(plan.wet)}</b> strokes over ink under ${s.dryTime} s old` +
           ' — there was nothing dry left to draw</div>' : 'never over wet ink</div>');
   }
+  if (solidOn()) {
+    const so = plan.solid;
+    html += !so ? (wetJob ? '<div>The black is being filled evenly…</div>' : '')
+      : so.zones ? `<div>Black filled again in <b>${groupNum(so.zones)}</b> ${so.zones === 1 ? 'place' : 'places'}, ` +
+        `${(so.area / 100).toFixed(0)} cm² — ${(so.before / 1000).toFixed(1)} m of line there became ` +
+        `${(so.after / 1000).toFixed(1)} m · ${so.ms} ms</div>`
+      : '<div>No black lies deep enough to be filled again.</div>';
+  }
   if (s.cloth && CLOTH) {
     const hid = CF && CF.reads ? Math.round(CF.unseen / CF.reads * 100) : 0;
     html += `<div>On cloth${CLOTH.hung ? `, hung over ${CLOTH.sim.mx}×${CLOTH.sim.my} points` : ''}` +
@@ -6683,6 +7154,7 @@ function exportSvg(what) {
 
 function exportPng() {
   fineNow();
+  wetNow();
   const [W, H] = paperDims();
   let pxmm = Math.max(1, settings.pngDpi / 25.4);
   const most = 1.2e8;
