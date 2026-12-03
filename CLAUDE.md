@@ -38,11 +38,13 @@ niżej. Zanim zaczniesz pisać:
   i notatki w pamięci — i przejmij to, co już działa: hash URL jako dokument,
   sidebar ze zwijanymi sekcjami, sloty piór, sink z przycinaniem do pola pióra,
   zachłanną kolejność kresek, eksport SVG (wszystko / po piórze / po warstwie)
-  i PNG, statystyki z czasem plotowania. Najświeższe wzorce są w p5js21 i p5js27.
+  i PNG, statystyki z czasem plotowania. Najświeższe wzorce są w p5js21, p5js27 i p5js28
+  (p5js28: rozmiar custom w mm lub cm, A6/B6, wielokąty przez vendorowany Clipper).
 - **Dużo opcji konfiguracji.** Każdy istotny parametr na suwaku albo w selekcie,
   z krótką notką, do tego gotowe sceny/presety na start, klawisze i mysz na sheecie.
   README opisuje parametry i to, jak generator działa.
-- **Zawsze komplet sekcji Paper i Pens z p5js21** (rozmiary A/B i custom, orientacja,
+- **Zawsze komplet sekcji Paper i Pens z p5js21** (rozmiary A0–A6, B0–B6 i custom wpisywany
+  w mm albo w cm — select jednostki, kilka gotowych formatów; trzymany zawsze w mm — orientacja,
   margines, ton i kolor papieru, ramka, kropki do cięcia; pióro na warstwę, sloty
   z rodzajem, szerokością i kolorem) oraz często używane opcje: sceny, seed z Roll,
   zoom, kolejność kresek, mokry tusz, live update, dpi, Copy link, Reset. **Domyślne
