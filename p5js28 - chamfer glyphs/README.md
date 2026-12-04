@@ -96,7 +96,8 @@ and **outline**. A solid A4 with a 0.35 mm nib is about 100 m of line and half a
 
 Three to a panel — left, middle, right — in a stroke font of the glyphs' own kind (capitals,
 figures and the usual signs, corners cut at 45°). Templates: `{n}` `{nn}` `{nnn}` the panel's
-number, `{frac}` a fraction, `{m}` an odd number, `{mod}` the module, `{w}` `{h}` the panel in mm,
+number, `{frac}` how much of the panel is left paper (3/8 — the simplest fraction within
+1/50, over 2, 3, 4, 5, 6, 8, 10, 12 or 16), `{m}` an odd number, `{mod}` the module, `{w}` `{h}` the panel in mm,
 `{seed}`, `{date}`; the tape's header and footer also know `{count}`, and `|` starts a new line.
 A **weight** wider than the nib fills the letters as shapes; otherwise each is one stroke.
 

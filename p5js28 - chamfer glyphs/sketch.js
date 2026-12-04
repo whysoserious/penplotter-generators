@@ -69,7 +69,6 @@ const LOGO_MIDDLES = ['glyph', 'disc', 'rings of kerf', 'empty'];
 const BORDERS = ['none', 'line', 'double'];
 const FRAMES = ['rectangle', 'rounded', 'disc', 'ellipse', 'hexagon', 'diamond', 'arch'];
 const MARK_AT = ['sheet', 'picture'];
-const FRACS = ['1/1', '1/2', '1/4', '1/6', '1/8', '1/12', '1/16', '1/24', '1/32'];
 
 // What goes on the sheet.
 const LAYERS = [
@@ -996,7 +995,7 @@ function buildControls() {
   addTextField(sec, 'Left', 'labelLeft', '');
   addTextField(sec, 'Middle', 'labelMid', '');
   addTextField(sec, 'Right', 'labelRight',
-    '{n} {nn} {nnn} — the panel\'s number; {frac} — a fraction; {m} — an odd number; {mod} — the module; ' +
+    '{n} {nn} {nnn} — the panel\'s number; {frac} — how much of the panel is paper, as a fraction; {m} — an odd number; {mod} — the module; ' +
     '{w} {h} — the panel in mm; {seed}; {date}.');
   addCheckbox(sec, 'Above the panel', 'labelAbove');
   addPenSelect(sec, 'Label pen', 'labelPen');
@@ -1651,7 +1650,7 @@ function todayStr() {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1, 2)}-${pad2(d.getDate(), 2)}`;
 }
 
-// {n} {nn} {nnn} the panel's number, {frac} a fraction, {m} an odd number 3–9, {mod} the
+// {n} {nn} {nnn} the panel's number, {frac} how much of it is paper, {m} an odd number 3–9, {mod} the
 // module, {seed}, {date}, {w} {h} the panel in mm, {count} how many panels.
 function expand(tpl, tok) {
   return String(tpl || '').replace(/\{(\w+)\}/g, (m, k) => {
@@ -1659,7 +1658,7 @@ function expand(tpl, tok) {
       case 'n': return String(tok.n);
       case 'nn': return pad2(tok.n, 2);
       case 'nnn': return pad2(tok.n, 3);
-      case 'frac': return tok.frac || '1/4';
+      case 'frac': return tok.frac || '';
       case 'm': return String(tok.m || 7);
       case 'mod': return String(+settings.module.toFixed(2));
       case 'seed': return String(settings.seed);
@@ -1714,9 +1713,22 @@ function glyphOpts(idx, count) {
 
 function labelRowH() { return settings.labels ? settings.labelSize * 2.2 : 0; }
 
-function panelTokens(idx, count, w, h) {
+// {frac}: how much of the panel is left paper (black and accent both inked), as the
+// simplest fraction within 1/50 of it, over 2, 3, 4, 5, 6, 8, 10, 12 or 16 (else the
+// nearest sixteenth) — 3/8, not 0.37.
+function paperFrac(g, w, h) {
+  const x = w * h > 0 ? clamp(1 - areaOf(union([...g.black, ...g.accent])) / (w * h), 0, 1) : 0;
+  let best = [Math.round(x * 16), 16];
+  for (const d of [1, 2, 3, 4, 5, 6, 8, 10, 12, 16]) {
+    const a = Math.round(x * d);
+    if (Math.abs(x - a / d) <= 0.02) { best = [a, d]; break; }
+  }
+  return best[0] === 0 ? '0' : `${best[0]}/${best[1]}`;
+}
+
+function panelTokens(idx, count, w, h, g) {
   const r = mulberry32(Math.imul((settings.seed | 0) + 3, 0x27d4eb2d) ^ Math.imul(idx + 11, 0x165667b1));
-  return { n: idx + 1, frac: FRACS[Math.floor(r() * FRACS.length)], m: 3 + 2 * Math.floor(r() * 4), w, h, count };
+  return { n: idx + 1, frac: paperFrac(g, w, h), m: 3 + 2 * Math.floor(r() * 4), w, h, count };
 }
 
 // Three labels in a row: left, middle, right, the top of the capitals at y.
@@ -1770,7 +1782,7 @@ function layGrid(out, rows, cols, byColumn) {
       const x = A.x0 + c * (cw + s.colGap), y = A.y0 + r * (ch + s.gap), py = s.labelAbove ? y + lab : y;
       const g = panelGlyph(cw, ph, panelRnd(idx), glyphOpts(idx, count));
       putPanel(out, g, x, py, idx);
-      labelRow(out.text, x, x + cw, s.labelAbove ? y : y + ph, panelTokens(idx, count, cw, ph));
+      labelRow(out.text, x, x + cw, s.labelAbove ? y : y + ph, panelTokens(idx, count, cw, ph, g));
       PANELS.push({ x0: x, y0: py, x1: x + cw, y1: py + ph, idx });
     }
   }
@@ -1838,16 +1850,11 @@ function layTape(out) {
   if (headLen) textBlock(headLines, 0, headLen);
   secs.forEach((sec, k) => {
     const plen = sec.len - sectionLab - tg;
-    const tok = panelTokens(k, secs.length, down ? tw : plen, down ? plen : tw - lab);
-    let b;
-    if (down) {
-      labelRow(S.text, 0, tw, sec.t0, tok);
-      b = box(sec.t0 + sectionLab, plen, 0, tw);
-    } else {
-      b = box(sec.t0, plen, 0, tw - lab);
-      labelRow(S.text, b[0], b[2], tw - lab, tok);
-    }
+    const b = down ? box(sec.t0 + sectionLab, plen, 0, tw) : box(sec.t0, plen, 0, tw - lab);
     const g = panelGlyph(b[2] - b[0], b[3] - b[1], panelRnd(k), glyphOpts(k, secs.length));
+    const tok = panelTokens(k, secs.length, b[2] - b[0], b[3] - b[1], g);
+    if (down) labelRow(S.text, 0, tw, sec.t0, tok);
+    else labelRow(S.text, b[0], b[2], tw - lab, tok);
     putPanel(S, g, b[0], b[1], k);
     S.panels.push({ b, idx: k });
     // the tear, in the middle of the gap after the panel
