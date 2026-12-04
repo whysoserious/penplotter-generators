@@ -1,8 +1,26 @@
 # plotter
 
 Generatory grafiki pod pen plotter. Każdy katalog `p5jsN - nazwa/` to osobny,
-samodzielny szkic p5.js otwierany bezpośrednio z dysku (`file://`), bez bundlera
-i bez serwera.
+samodzielny szkic p5.js, bez bundlera. Szkice serwuje `server.js` (Node ≥ 18, bez
+zależności): `npm start` → <http://127.0.0.1:8080/> — galeria wszystkich generatorów
+z okładkami, każdy pod krótkim adresem `/p5jsN-nazwa/` (i `/p5jsN/`). Stare ścieżki
+`/p5jsN - nazwa/index.html#…` dalej działają. Szczegóły: `README.md`.
+
+## Serwer, galeria, wspólny wygląd
+
+- `site/theme.css` (na `site/base.css`) i `site/nav.js` ładuje **każdy** `index.html`
+  szkicu, zaraz po własnym `style.css` — nowy generator też. Theme zmienia tylko wygląd
+  (`#controls`, `.section`, `.field`, `.label`, suwaki, selecty, przyciski, stół pod
+  arkuszem), nigdy działanie; trzymaj się tych klas w sidebarze, to wygląda spójnie
+  bez pisania CSS od nowa. `nav.js` dokłada pasek nad `#app` (powrót do galerii,
+  README, poprzedni/następny, **Use as cover**).
+- Galeria czyta listę z `/api/generators`: tytuł z `<title>`, opis z pierwszego
+  akapitu README (bez „A pen-plotter generator of”), datę z pierwszego commitu
+  `sketch.js`. Brakujące tytuły/opisy — w `gallery.json`.
+- Okładki to `thumbs/<slug>.webp`, commitowane. Nowy generator dostaje swoją od razu:
+  `node tools/thumbs.js p5jsN` (headless Firefox, `?cover=auto` czeka, aż arkusz
+  przestanie się zmieniać). Okładka składa canvas p5 z warstwami `canvas.strokes`
+  (WebGL w p5js21/27/28); nakładka `.overlay` z prowadnicami do niej nie wchodzi.
 
 ## Git
 
@@ -74,8 +92,10 @@ niżej. Zanim zaczniesz pisać:
   wzorzec: p5js27, p5js21) i **dzieli krzywe tak, żeby żaden wierzchołek nie skręcał o 20°
   lub więcej** — na ostrzejszych rogach plotly zwalnia (`ramp_angle_deg`), więc za rzadko
   dzielone kółka plotują się dłużej. Pilnuje tego też tolerancja upraszczania.
-- **Sprawdź w headless Chrome** (patrz niżej) — wszystkie sceny, interakcję,
+- **Sprawdź w headless przeglądarce** (patrz niżej) — wszystkie sceny, interakcję,
   eksport — i obejrzyj wynik, zanim uznasz krok za skończony.
+- **Okładka do galerii**: `index.html` ładuje `/site/theme.css` i `/site/nav.js`
+  (wzorzec: p5js28), a na koniec `node tools/thumbs.js p5jsN` i commit `thumbs/`.
 - **Commit i push sam, po każdym skończonym kroku**, bez pytania i bez stopki
   o autorstwie (patrz wyżej). Na koniec dopisz albo odśwież notatkę w pamięci.
 
@@ -83,7 +103,7 @@ niżej. Zanim zaczniesz pisać:
 
 ```
 p5jsN - nazwa/
-  index.html      ładuje style.css, libraries/p5.min.js i sketch.js
+  index.html      ładuje style.css, /site/theme.css, /site/nav.js, libraries/p5.min.js i sketch.js
   sketch.js       całość generatora w jednym pliku
   style.css       sidebar #controls + #canvas-container
   libraries/      p5.min.js (vendorowane)
@@ -100,9 +120,9 @@ tutejszych `sketch.js` 1:1, więc zmiana tutaj nie trafia tam sama. Kod zamówie
 ze strony (część po `#`) otwiera się też tutaj, doklejony do adresu szkicu, dlatego
 nie zmieniaj znaczenia istniejących kluczy w `settings`.
 
-**Nie dodawaj `p5.sound.min.js`.** Żaden szkic nie używa audio, a pod `file://`
-ta biblioteka sypie błędami: brakującym source mapem i odmową załadowania
-audio workletu z blob URL (null origin w Safari).
+**Nie dodawaj `p5.sound.min.js`.** Żaden szkic nie używa audio, a ta biblioteka
+sypie błędami: brakującym source mapem i (pod `file://`) odmową załadowania audio
+workletu z blob URL.
 
 ## Notatki w pamięci
 
@@ -114,9 +134,14 @@ odśwież go. Notatka ma być mapą i uzasadnieniami, nie kopią README ani spis
 
 ## Weryfikacja zmian
 
-Szkice odpala się otwierając `index.html` z dysku. Żeby sprawdzić, że nic się nie
-wysypało, załaduj stronę i potwierdź, że jest `window.p5`, canvas ma niezerowy
-rozmiar i konsola jest czysta — headless Chrome przez CDP wystarczy.
+Szkice odpala się przez serwer (`npm start`, albo `PORT=… node server.js` w tle). Żeby
+sprawdzić, że nic się nie wysypało, załaduj `http://127.0.0.1:PORT/p5jsN-nazwa/`
+i potwierdź, że jest `window.p5`, canvas ma niezerowy rozmiar i konsola jest
+czysta — `node tools/check.mjs <url> [shot.png] [ms] [wyrażenie js]` (headless Firefox
+przez WebDriver BiDi, `--remote-debugging-port`, klient
+na wbudowanym `WebSocket` Node 22: `session.new`, `log.entryAdded`,
+`script.evaluate`, `browsingContext.captureScreenshot`) albo headless Chrome przez
+CDP, jeśli jest. Po zmianie wyglądu obejrzyj też galerię.
 
 ## Sąsiedni projekt — czym się to rysuje
 
