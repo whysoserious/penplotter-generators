@@ -1,0 +1,378 @@
+/* The theme every sketch wears over its own style.css.
+   Loaded after it, so the same selectors win by order; it changes how the
+   sidebar and the table look, never what a control does. */
+
+@import url('base.css');
+
+html, body {
+  background: var(--pp-table);
+  color: var(--pp-ink);
+  font-family: var(--pp-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* with the bar on top, #app takes what is left of the window */
+html.pp-app body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+html.pp-app #app {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Sidebar
+   --------------------------------------------------------------------------- */
+
+#controls {
+  width: 304px;
+  padding: 16px 18px 28px;
+  background: var(--pp-paper-2);
+  border-right: 1px solid var(--pp-rule);
+  font-size: 13px;
+  color: var(--pp-ink-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--pp-rule-2) transparent;
+}
+
+#controls .field { margin-top: 13px; }
+
+#controls .label {
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--pp-ink-2);
+  margin-bottom: 5px;
+}
+
+#controls .section {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pp-rule);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--pp-red);
+}
+
+#controls .section::before { color: var(--pp-faint); }
+
+#controls .section:hover { color: var(--pp-red-2); }
+
+#controls .sub {
+  color: var(--pp-ink);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+#controls .note {
+  color: var(--pp-muted);
+  font-size: 11.25px;
+  line-height: 1.55;
+}
+
+#controls .note b {
+  color: var(--pp-ink-2);
+  font-family: var(--pp-mono);
+  font-weight: 500;
+  font-size: 10.5px;
+}
+
+/* --- inputs ---------------------------------------------------------------- */
+
+#controls input,
+#controls select,
+#controls button,
+#controls textarea {
+  font-family: var(--pp-sans);
+}
+
+#controls input[type="checkbox"],
+#controls input[type="radio"] {
+  accent-color: var(--pp-ink);
+  width: 14px;
+  height: 14px;
+  margin: 0 7px 0 0;
+}
+
+#controls .checkbox-row input[type="checkbox"] { margin-right: 0; }
+
+#controls .checkbox-row { gap: 8px; }
+
+#controls select,
+#controls input[type="number"],
+#controls input[type="text"],
+#controls textarea {
+  border: 1px solid var(--pp-rule-2);
+  border-radius: 6px;
+  background-color: var(--pp-sheet);
+  color: var(--pp-ink);
+  outline: none;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+#controls select {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 30px;
+  padding: 0 28px 0 9px;
+  font-size: 12.5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2377726a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  cursor: pointer;
+}
+
+#controls .row input[type="number"],
+#controls .row input[type="text"],
+#controls input[type="number"] {
+  height: 24px;
+  padding: 0 6px;
+  font: 500 11.5px var(--pp-mono);
+  box-sizing: border-box;
+}
+
+#controls select:hover,
+#controls input[type="number"]:hover,
+#controls input[type="text"]:hover { border-color: var(--pp-faint); }
+
+#controls select:focus,
+#controls input[type="number"]:focus,
+#controls input[type="text"]:focus,
+#controls textarea:focus {
+  border-color: var(--pp-ink-2);
+  box-shadow: 0 0 0 3px rgba(28, 27, 24, 0.08);
+}
+
+#controls input[type="color"] {
+  height: 28px;
+  border: 1px solid var(--pp-rule-2);
+  border-radius: 6px;
+  padding: 2px;
+  background: var(--pp-sheet);
+  box-sizing: border-box;
+}
+
+#controls input[type="color"]::-moz-color-swatch { border: none; border-radius: 4px; }
+#controls input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+#controls input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+
+/* sliders: a hairline and an ink dot */
+#controls input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+#controls input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--pp-rule-2);
+}
+
+#controls input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--pp-rule-2);
+}
+
+#controls input[type="range"]::-moz-range-progress {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--pp-ink-2);
+}
+
+#controls input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: var(--pp-ink);
+  border: 2px solid var(--pp-paper-2);
+  box-shadow: 0 0 0 1px var(--pp-ink);
+  transition: transform 0.1s;
+}
+
+#controls input[type="range"]::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--pp-ink);
+  border: 2px solid var(--pp-paper-2);
+  box-shadow: 0 0 0 1px var(--pp-ink);
+  transition: transform 0.1s;
+}
+
+#controls input[type="range"]:hover::-webkit-slider-thumb,
+#controls input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.18); background: var(--pp-red); box-shadow: 0 0 0 1px var(--pp-red); }
+#controls input[type="range"]:hover::-moz-range-thumb,
+#controls input[type="range"]:active::-moz-range-thumb { transform: scale(1.18); background: var(--pp-red); box-shadow: 0 0 0 1px var(--pp-red); }
+
+#controls input[type="range"]:disabled { opacity: 0.4; cursor: default; }
+
+/* --- buttons --------------------------------------------------------------- */
+
+#controls button {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--pp-ink);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: background 0.12s, transform 0.06s;
+}
+
+#controls button:hover { background: #000; }
+#controls button:active { transform: translateY(1px); }
+
+#controls .primary,
+#controls button.primary { background: var(--pp-red); }
+
+#controls .primary:hover,
+#controls button.primary:hover { background: var(--pp-red-2); }
+
+#controls .inline-btn {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  background: var(--pp-sheet);
+  color: var(--pp-ink);
+  border: 1px solid var(--pp-rule-2);
+}
+
+#controls .inline-btn:hover {
+  background: var(--pp-paper);
+  border-color: var(--pp-faint);
+}
+
+#controls .layer-buttons button { background: var(--pp-ink-2); }
+#controls .layer-buttons button:hover { background: #000; }
+
+#controls .nibs button {
+  background: var(--pp-sheet);
+  color: var(--pp-ink);
+  border: 1px solid var(--pp-rule-2);
+}
+
+#controls .nibs button:hover { background: var(--pp-paper); }
+
+/* --- the drawer, the stats, the link ---------------------------------------- */
+
+#controls .pen-slot {
+  border: 1px solid var(--pp-rule);
+  border-radius: var(--pp-radius);
+  background: var(--pp-sheet);
+}
+
+#controls .stats {
+  color: var(--pp-muted);
+  font-size: 11.75px;
+}
+
+#controls .stats b {
+  color: var(--pp-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#controls .stats .big b {
+  font: 500 19px var(--pp-serif);
+}
+
+#controls .ok { color: var(--pp-ok); }
+#controls .dim { color: var(--pp-faint); }
+#controls .warn { color: var(--pp-red); }
+#controls .copied { color: var(--pp-ok); }
+
+#controls .link {
+  font-family: var(--pp-mono);
+  font-size: 10px;
+  color: var(--pp-faint);
+}
+
+#controls .keys kbd,
+#toolbar kbd,
+#transport kbd {
+  border: 1px solid var(--pp-rule-2);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--pp-sheet);
+  color: var(--pp-ink-2);
+  font: 500 10.5px/1.45 var(--pp-mono);
+}
+
+/* ---------------------------------------------------------------------------
+   The table the sheet lies on
+   --------------------------------------------------------------------------- */
+
+#canvas-container {
+  background-color: var(--pp-table);
+  background-image: radial-gradient(circle, rgba(60, 50, 30, 0.13) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+  background-position: 11px 11px;
+}
+
+#sheet canvas.p5Canvas,
+#canvas-container > canvas,
+#canvas-container canvas.p5Canvas {
+  box-shadow: var(--pp-shadow-sheet);
+}
+
+#sheet canvas.overlay { box-shadow: none; }
+
+#toolbar,
+#transport {
+  border: 1px solid var(--pp-rule);
+  border-radius: var(--pp-radius);
+  background: var(--pp-paper-2);
+  color: var(--pp-muted);
+  box-shadow: 0 2px 10px rgba(40, 32, 18, 0.06);
+}
+
+#toolbar .label { color: var(--pp-ink-2); }
+
+#toolbar select,
+#transport select {
+  border: 1px solid var(--pp-rule-2);
+  border-radius: 5px;
+  background: var(--pp-sheet);
+  color: var(--pp-ink);
+}
+
+/* ---------------------------------------------------------------------------
+   The first sketches build their controls straight into <body>
+   --------------------------------------------------------------------------- */
+
+html:not(.pp-app) body > canvas {
+  display: block;
+  margin: 24px 24px 18px;
+  box-shadow: var(--pp-shadow-sheet);
+}
+
+html:not(.pp-app) body > :not(#pp-bar):not(canvas) {
+  margin-left: 24px;
+}
+
+html:not(.pp-app) body {
+  font-size: 13px;
+}
+
+html:not(.pp-app) body > button,
+html:not(.pp-app) .controls button {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: var(--pp-ink);
+  color: #fff;
+  font: 500 12.5px var(--pp-sans);
+  cursor: pointer;
+}

@@ -1,0 +1,39 @@
+{
+  "p5js0": {
+    "title": "Landscape",
+    "about": "Rows of lines lifted by a height map — hills, ridges, terraces or noise — and hidden behind one another like a ridge line seen from the side."
+  },
+  "p5js1": {
+    "title": "Noise dot grid",
+    "about": "The first sketch: a grid of dots shifted and sized by Perlin noise."
+  },
+  "p5js2": {
+    "title": "Scattered lines",
+    "about": "Points scattered inside the margins and lines strung between them, with dots for cutting the sheet."
+  },
+  "p5js3": {
+    "about": "A maze on any paper size, in millimetres. The walls and the path through them come out as two files, so each can go in a pen of its own."
+  },
+  "p5js4": {
+    "title": "Dithering",
+    "about": "A gradient a pen can draw: a ramp cut into dots exactly as wide as the nib, from bare paper to solid ink, with circles laid on top that turn the ramp inside out."
+  },
+  "p5js5": {
+    "title": "Cellular automaton",
+    "about": "A one-dimensional automaton with a five-cell neighbourhood, one generation per row — four billion rules, each drawn as a grid of lines."
+  },
+  "p5js6": {
+    "title": "Cellular automaton, dotted",
+    "about": "The same automaton plotted with a single pen, every live cell one dot, close enough that live regions come out as one solid black."
+  },
+  "p5js7": {
+    "about": "A two-pen dot field driven by one Perlin height map: one curve decides whether a cell gets a dot, another which of the two inks it is."
+  },
+  "p5js8": {
+    "about": "A one-dimensional automaton shaded by a Perlin landscape: the automaton decides whether a cell is drawn, the height how — seven terraces from bare paper to black."
+  },
+  "squircle-plotter": {
+    "title": "Squircle",
+    "about": "Squircles in a grid, rounded from circle to square across the sheet, with rows and columns of their own."
+  }
+}

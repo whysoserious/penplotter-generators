@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pen-plotter generators</title>
+  <link rel="icon" href="/site/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/site/base.css">
+  <link rel="stylesheet" href="/site/gallery.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="brand" href="/">
+        <img src="/site/favicon.svg" alt="" width="34" height="34">
+        <span>Pen-plotter generators</span>
+      </a>
+      <div class="tools">
+        <label class="search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <input id="q" type="search" placeholder="Search generators" autocomplete="off" spellcheck="false">
+          <kbd>/</kbd>
+        </label>
+        <div class="seg" role="group" aria-label="Order">
+          <button type="button" data-sort="new" class="on">Newest</button>
+          <button type="button" data-sort="old">Oldest</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="intro">
+      <h1>Drawings made of lines,<br><em>for a pen to draw.</em></h1>
+      <p>
+        Each generator is a p5.js sketch that lays out one kind of picture on a sheet of paper
+        — one point of the canvas is one millimetre — and exports it as an SVG in millimetres,
+        ordered and joined so it goes straight to <b>plotly</b> and the iDraw&nbsp;2.0 with
+        black and red rapidographs.
+      </p>
+      <p class="count" id="count"></p>
+    </section>
+
+    <section id="grid" class="grid" aria-live="polite"></section>
+    <p id="empty" class="empty" hidden>Nothing matches that.</p>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      The picture on each card is a cover: open a generator, find a sheet you like and press
+      <b>Use as cover</b> in its top bar. <code>npm run covers</code> makes the missing ones
+      from each generator's opening state.
+    </p>
+  </footer>
+
+  <template id="card">
+    <a class="card">
+      <div class="mat">
+        <div class="sheet"><img loading="lazy" decoding="async" alt=""></div>
+        <div class="no-cover">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 32c6-10 12-10 16 0s10 10 16 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 24c6-10 12-10 16 0s10 10 16 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".5"/></svg>
+          <span>no cover yet</span>
+        </div>
+      </div>
+      <div class="meta">
+        <div class="line1"><span class="num"></span><span class="date"></span></div>
+        <h2 class="title"></h2>
+        <p class="about"></p>
+        <div class="links"><span class="open">Open</span><span class="readme">README</span></div>
+      </div>
+    </a>
+  </template>
+
+  <script src="/site/gallery.js"></script>
+</body>
+</html>

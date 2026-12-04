@@ -1,0 +1,13 @@
+{
+  "name": "penplotter-generators",
+  "private": true,
+  "description": "p5.js generators of drawings for a pen plotter, and the server that shows them",
+  "scripts": {
+    "start": "node server.js",
+    "covers": "node tools/thumbs.js",
+    "covers:all": "node tools/thumbs.js --all"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

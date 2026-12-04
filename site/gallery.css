@@ -1,0 +1,315 @@
+* { box-sizing: border-box; }
+
+html { scroll-padding-top: 90px; }
+
+body {
+  margin: 0;
+  background: var(--pp-paper);
+  color: var(--pp-ink);
+  font: 15px/1.55 var(--pp-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  width: min(1320px, 100% - 48px);
+  margin: 0 auto;
+}
+
+/* --- top ------------------------------------------------------------------- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(246, 243, 236, 0.86);
+  backdrop-filter: saturate(1.4) blur(10px);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--pp-rule);
+}
+
+.top-in {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 64px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--pp-ink);
+  text-decoration: none;
+  font: 600 19px/1 var(--pp-serif);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  width: min(320px, 42vw);
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--pp-rule-2);
+  border-radius: 10px;
+  background: var(--pp-sheet);
+  color: var(--pp-muted);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.search:focus-within {
+  border-color: var(--pp-ink-2);
+  box-shadow: 0 0 0 4px rgba(28, 27, 24, 0.07);
+}
+
+.search svg { width: 16px; height: 16px; flex: none; }
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--pp-ink);
+  font: 14px var(--pp-sans);
+}
+
+.search kbd,
+.foot code {
+  padding: 1px 6px;
+  border: 1px solid var(--pp-rule-2);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--pp-paper);
+  color: var(--pp-muted);
+  font: 500 11px/1.5 var(--pp-mono);
+}
+
+.seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--pp-table);
+}
+
+.seg button {
+  height: 32px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pp-muted);
+  font: 500 13px var(--pp-sans);
+  cursor: pointer;
+}
+
+.seg button.on {
+  background: var(--pp-sheet);
+  color: var(--pp-ink);
+  box-shadow: 0 1px 3px rgba(40, 32, 18, 0.12);
+}
+
+/* --- intro ----------------------------------------------------------------- */
+
+.intro {
+  padding: 64px 0 40px;
+  max-width: 760px;
+}
+
+.intro h1 {
+  margin: 0 0 22px;
+  font: 500 clamp(36px, 5.2vw, 60px)/1.04 var(--pp-serif);
+  letter-spacing: -0.025em;
+}
+
+.intro h1 em {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--pp-red);
+}
+
+.intro p {
+  margin: 0;
+  max-width: 620px;
+  color: var(--pp-ink-2);
+  font-size: 16.5px;
+  line-height: 1.6;
+}
+
+.intro .count {
+  margin-top: 18px;
+  font: 500 12px var(--pp-mono);
+  color: var(--pp-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* --- grid ------------------------------------------------------------------ */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 40px 28px;
+  padding-bottom: 40px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+.mat {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  border-radius: 12px;
+  background-color: var(--pp-table);
+  background-image: radial-gradient(circle, rgba(60, 50, 30, 0.12) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+  overflow: hidden;
+  transition: background-color 0.25s;
+}
+
+/* the sheet sits inside a fixed box, so a tall one shrinks instead of spilling */
+.mat .sheet {
+  position: absolute;
+  inset: 8%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mat img {
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  background: #fff;
+  box-shadow: var(--pp-shadow-sheet);
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.35s cubic-bezier(.2, .8, .2, 1), box-shadow 0.35s;
+}
+
+.card:hover .mat,
+.card:focus-visible .mat { background-color: #ded9cc; }
+
+.card:hover .mat img,
+.card:focus-visible .mat img {
+  transform: rotate(0deg) scale(1.035);
+  box-shadow: 0 2px 4px rgba(40, 32, 18, 0.1), 0 18px 40px rgba(40, 32, 18, 0.2);
+}
+
+.card:focus-visible .mat { box-shadow: 0 0 0 3px var(--pp-ink); }
+
+.no-cover {
+  position: absolute;
+  inset: 0;
+  justify-content: center;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--pp-faint);
+  font: 500 11.5px var(--pp-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.no-cover svg { width: 56px; height: 56px; }
+
+.card.bare .mat img { display: none; }
+.card.bare .no-cover { display: flex; }
+
+.meta { padding: 14px 4px 0; }
+
+.line1 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font: 500 11.5px var(--pp-mono);
+  letter-spacing: 0.03em;
+}
+
+.num { color: var(--pp-red); }
+.date { color: var(--pp-faint); }
+
+.title {
+  margin: 5px 0 6px;
+  font: 500 23px/1.15 var(--pp-serif);
+  letter-spacing: -0.012em;
+}
+
+.about {
+  margin: 0;
+  color: var(--pp-muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.links {
+  display: flex;
+  gap: 16px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.links .open { color: var(--pp-ink); }
+.links .open::after { content: ' →'; transition: margin 0.2s; }
+.card:hover .links .open::after { margin-left: 4px; }
+
+.links .readme {
+  color: var(--pp-muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.links .readme:hover { color: var(--pp-ink); text-decoration: underline; }
+
+mark {
+  background: var(--pp-red-soft);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.empty {
+  padding: 40px 0 80px;
+  color: var(--pp-muted);
+  font: italic 22px var(--pp-serif);
+}
+
+/* --- foot ------------------------------------------------------------------ */
+
+.foot {
+  padding: 28px 0 56px;
+  border-top: 1px solid var(--pp-rule);
+  color: var(--pp-muted);
+  font-size: 13.5px;
+}
+
+.foot p { max-width: 680px; margin: 0; }
+.foot b { color: var(--pp-ink-2); }
+
+@media (max-width: 640px) {
+  .wrap { width: calc(100% - 32px); }
+  .brand span { display: none; }
+  .seg { display: none; }
+  .search { width: auto; flex: 1; }
+  .tools { flex: 1; }
+  .intro { padding: 36px 0 28px; }
+  .grid { gap: 32px; }
+}
