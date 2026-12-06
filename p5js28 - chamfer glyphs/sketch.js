@@ -12,8 +12,8 @@
 // receipt tape cut into columns printed side by side, as a round logo of rings bent round a
 // middle, as a grid of tiles, or as one poster. The black is filled with the pen as the
 // other generators fill it: the shape is pulled in by half a nib, gone round once, and
-// crossed by passes 85 % of a nib apart, joined into trains wherever the next pass starts
-// beside the end of the last. Or hatched, cross-hatched, ringed, or only outlined.
+// crossed by passes 85 % of a nib apart — each on its own, or joined into trains wherever the
+// next pass starts beside the end of the last. Or hatched, cross-hatched, ringed, or only outlined.
 //
 // The shapes are polygons put together and cut by Clipper (Angus Johnson, Boost licence),
 // in micrometres, so every kerf is as wide as it was asked to be.
@@ -200,6 +200,7 @@ const settings = {
   // the ink
   fill: 'solid',
   fillPct: 85,             // % of the nib from one pass to the next
+  trainMax: 0,             // m — the longest run of passes drawn without a lift; 0 each alone, 50 no end
   fillAngle: 0,            // ° — the passes; 0 along the bands
   hatchGap: 1.2,           // mm
   crossAngle: 90,          // ° between the two hatchings
@@ -759,6 +760,7 @@ function syncVisibility() {
   show(['inlineGap', 'inlineEnds'], s.inlines > 0 || s.slashes > 0);
   const f = s.fill;
   setVisible('fillPct', f === 'solid');
+  setVisible('trainMax', f === 'solid');
   setVisible('fillAngle', f === 'solid' || f === 'hatched' || f === 'cross-hatched');
   setVisible('hatchGap', f === 'hatched' || f === 'cross-hatched' || f === 'rings');
   setVisible('crossAngle', f === 'cross-hatched');
@@ -977,6 +979,9 @@ function buildControls() {
     '<b>rings</b> — round and round inwards; <b>outline</b> — gone round only. <b>F</b> steps.');
   addSlider(sec, 'Passes apart (% of the nib)', 'fillPct', 40, 130, 1,
     '100 — the passes touch; 85 — they overlap a little, and no hair of paper is left. Above 100 it shows.');
+  addSlider(sec, 'Passes drawn in one go (m)', 'trainMax', 0, 50, 0.5,
+    '0 — the pen is lifted after every pass; a rapidograph drawing black for minutes on end runs dry, ' +
+    'and a lift lets air into it. Above — passes are joined back and forth up to that much line; 50 — no end.');
   addSlider(sec, 'Passes at (°)', 'fillAngle', -90, 90, 1, '0 — along the bands; 90 — across; 45 along the diagonals.');
   addSlider(sec, 'Lines apart (mm)', 'hatchGap', 0.2, 10, 0.05);
   addSlider(sec, 'Second hatching turned by (°)', 'crossAngle', 10, 90, 1);
@@ -2020,7 +2025,8 @@ function evenOdd(paths) {
 // so the ink reaches the edge and no further. That line is gone round once — it takes the
 // ink into the corners — and the inside is crossed by passes so many % of a nib apart,
 // the first and last of them never further from the line round than a pass. Passes are
-// joined into trains where the next one starts beside the end of the last, so the pen is
+// drawn each on its own by default — a rapidograph kept down on black for minutes runs dry —
+// or joined into trains where the next one starts beside the end of the last, so the pen is
 // lifted only where the shape forks. Black narrower than the nib is left out: the preview
 // shows only what the pen can draw.
 
@@ -2100,8 +2106,11 @@ function touchThin(paths, inner, r, draw) {
 }
 
 // Passes across the shape at the angle asked, gap mm apart on a grid shared by the whole
-// sheet, joined into trains back and forth.
+// sheet, joined into trains back and forth — no longer than `trainMax` metres of line, so a
+// rapidograph gets a lift, and air, now and then: drawn black for minutes it runs dry.
 function scanFill(paths, gap, angDeg, trains) {
+  const most = settings.trainMax >= 50 ? Infinity : settings.trainMax * 1000;
+  if (most <= 0) trains = false;
   const a = rad(angDeg), ca = Math.cos(a), sa = Math.sin(a);
   const E = [];
   let vmin = Infinity, vmax = -Infinity;
@@ -2154,15 +2163,18 @@ function scanFill(paths, gap, angDeg, trains) {
     for (const s0 of rows[k].segs) {
       if (s0.used) continue;
       let seg = s0, kk = k, dir = 1;
-      let pts = [];
+      let pts = [], run = 0;
       while (seg && !seg.used) {
         seg.used = true;
         const v = rows[kk].v, from = dir > 0 ? seg.a : seg.b, to = dir > 0 ? seg.b : seg.a;
         if (pts.length) {
           const last = pts[pts.length - 1], first = back(from, v);
-          if (Math.hypot(first[0] - last[0], first[1] - last[1]) > reach) { emitPts(pts); pts = []; }
+          const hop = Math.hypot(first[0] - last[0], first[1] - last[1]);
+          if (hop > reach || run + hop + seg.b - seg.a > most) { emitPts(pts); pts = []; run = 0; }
+          else run += hop;
         }
         pts.push(back(from, v), back(to, v));
+        run += seg.b - seg.a;
         const nx = seg.next;
         if (!nx || nx.used) break;
         seg = nx; kk++; dir = -dir;

@@ -78,8 +78,13 @@ the outer radius goes; a kerf narrower than twice the inner closes), and the pan
 
 **solid** fills the black as every generator here does: the shape is pulled in by half a nib, gone
 round once (that takes ink into the corners), and crossed by passes **85 % of a nib** apart at the
-angle asked, on a grid shared by the whole sheet. Passes are joined into trains, back and forth,
-where the next pass starts beside the end of the last and the shape does not fork between them.
+angle asked, on a grid shared by the whole sheet. By default every pass is drawn on its own and the
+pen is lifted after it: a rapidograph kept down on black for minutes, line after line, fades and
+then stops (air cannot get into the cartridge fast enough), and a lift lets it breathe. **Passes
+drawn in one go** (`trainMax`, metres) joins them into trains, back and forth, where the next pass
+starts beside the end of the last and the shape does not fork between them, up to that much line;
+50 m means no limit, as it was before. On an A3 of bands that is 6 700 lifts instead of 140 and
+roughly half an hour more; 2 m costs almost nothing.
 Checked on a raster at 0.04 mm: no bare paper inside the black, no ink past its edge. A strip of
 black narrower than the nib is one touch of the pen along its middle (the ink then a little wider
 than the strip, as such a nib must be); what is neither a strip nor large enough — the tip of a
