@@ -227,7 +227,8 @@ const settings = {
   optimiseOrder: true,
   joinStrokes: true,       // strokes that meet end to end are drawn as one
   wetSafe: true,           // the order keeps the pen off ink still wet
-  dryTime: 60,             // s — how long ink stays wet
+  dryTime: 120,            // s — how long ink stays wet
+  wetZone: 2,              // × the line — how wide the paper round a line stays wet
   liveUpdate: true,
   showGuides: false,
   pngDpi: 200,
@@ -272,7 +273,7 @@ const SCENES = [
 ];
 
 const SCENE_KEEPS = ['paper', 'orientation', 'customUnit', 'customW', 'customH', 'margin', 'paperTone', 'paperColor', 'cropMarks', 'cropMarkAt',
-  'cropMarkGap', 'inkMix', 'optimiseOrder', 'joinStrokes', 'wetSafe', 'dryTime', 'liveUpdate', 'showGuides', 'pngDpi', 'seed',
+  'cropMarkGap', 'inkMix', 'optimiseOrder', 'joinStrokes', 'wetSafe', 'dryTime', 'wetZone', 'liveUpdate', 'showGuides', 'pngDpi', 'seed',
   'shapePen', 'labelPen', 'tearPen', 'borderPen'];
 for (let i = 1; i <= SLOTS; i++) SCENE_KEEPS.push(`pen${i}Kind`, `pen${i}W`, `pen${i}Col`);
 
@@ -742,7 +743,7 @@ function syncVisibility() {
   show(['customW', 'customH', 'customUnit', 'customPresets'], custom);
   show(['cropMarkAt', 'cropMarkGap'], s.cropMarks);
   show(['wetSafe'], s.optimiseOrder);
-  show(['dryTime'], s.optimiseOrder && s.wetSafe);
+  show(['dryTime', 'wetZone'], s.optimiseOrder && s.wetSafe);
   setVisible('borderPen', s.border !== 'none');
   const L = s.layout;
   show(['bands', 'bandCols'], L === 'bands');
@@ -1057,6 +1058,9 @@ function buildControls() {
   addSlider(sec, 'Ink is wet for (s)', 'dryTime', 10, 1800, 10,
     'Strokes of one pen that cross or lie on one another are drawn at least this long apart, in coats, and the pen ' +
     'works elsewhere meanwhile. Another program that sorts the lines would undo it.', reorder);
+  addSlider(sec, 'Wet round a line (× its width)', 'wetZone', 1, 4, 0.1,
+    'The paper is wet wider than the ink. 2 — a line keeps clear by half its width more; passes laid close ' +
+    'side by side are then drawn in more coats. A rapidograph run over damp paper clogs.', reorder);
   addCheckbox(sec, 'Follow the sliders live', 'liveUpdate', () => syncUrl());
   addCheckbox(sec, 'Show the margin, the panels and the cut guides', 'showGuides', () => { drawOverlay(); syncUrl(); });
   createButton('Download SVG [everything]').parent(sec).class('primary')
@@ -2848,7 +2852,8 @@ function measurePlan(sh, order, flip) {
 // no two strokes of one coat touch. A coat is drawn whole, the nearest stroke first, before
 // the next, so what lies underneath has had the time of a whole coat to dry. A clock runs
 // along with the pen and every spot remembers when it was last inked; a stroke over ink
-// younger than `dry` seconds is left for later. The smallest coats go first: while nothing
+// younger than `dry` seconds is left for later. The paper round a line is wet wider than
+// the ink (`wetZone`, twice the line by default): a stroke that only comes near is over it too. The smallest coats go first: while nothing
 // of theirs is dry the pen gets on with the big ones elsewhere. Only when every stroke left
 // lies on wet ink is the one over the oldest of it drawn, and the panel says how many.
 //
@@ -2876,8 +2881,10 @@ function wetOrder(pts, off, ids, nib, dry, startX, startY, V) {
   const gw = Math.ceil((x1 - x0) / c) + 1, gh = Math.ceil((y1 - y0) / c) + 1;
 
   // The middle of a stroke is put down in the spots it runs through; another stroke is over
-  // it when one of five places across its own width, out to 0.85 of a nib, falls on them.
-  const step = c * 0.9, A = [0, -0.45 * nib, 0.45 * nib, -0.85 * nib, 0.85 * nib];
+  // it when a place across its own width falls on them: out to the nib's half plus the wet
+// zone's half — the zone `V.zone` lines wide, so at 1 two lines may just touch.
+  const step = c * 0.9, reachW = (V.zone + 1) / 2 * nib, m = Math.ceil(reachW / Math.min(0.45 * nib, c)), A = [];
+  for (let j = -m; j <= m; j++) A.push(reachW * j / m);
   const stamp = (g, fn) => {
     let run = 0, next = 0;
     for (let k = off[g]; k < off[g + 1] - 1; k++) {
@@ -2907,7 +2914,7 @@ function wetOrder(pts, off, ids, nib, dry, startX, startY, V) {
         const ux = dx / L, uy = dy / L;
         for (; next <= run + L && next <= len[i] - tip + 1e-9; next += step) {
           const t = next - run, px = x + ux * t - x0, py = y + uy * t - y0;
-          for (let a = 0; a < 5; a++) {
+          for (let a = 0; a < A.length; a++) {
             const qx = (px - uy * A[a]) / c | 0, qy = (py + ux * A[a]) / c | 0;
             if (qx >= 0 && qy >= 0 && qx < gw && qy < gh) fn(qy * gw + qx);
           }
@@ -3054,7 +3061,7 @@ function wetTask() {
   return { pts: shapes.pts, off: shapes.off, ink: shapes.ink, lay: shapes.lay, guides: L_GUIDES,
            nibs: penOrder().map(penW), dry: settings.dryTime,
            V: { lift: PEN_CYCLE_S, draw: DRAW_SPEED, travel: TRAVEL_SPEED,
-                cells: WET_CELLS, coats: WET_COATS } };
+                cells: WET_CELLS, coats: WET_COATS, zone: settings.wetZone } };
 }
 
 function wetStop() {

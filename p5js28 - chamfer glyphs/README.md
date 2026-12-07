@@ -119,6 +119,13 @@ group of their own, with the first pen in use. Strokes that meet are joined befo
 settled, **never over wet ink** orders the strokes of a pen into coats, and curves turn less than
 20° at a point (plotly slows down at sharper corners). The file goes straight to plotly.
 
+Wet ink is wider than the line: the paper round it stays damp, and a rapidograph run along damp
+paper beside a fresh line clogs bit by bit until it stops (shaking it clears the tube). So a line
+counts as wet across **Wet round a line** (`wetZone`) times its width, 2 by default, for **Ink is
+wet for** (`dryTime`) seconds, 120 by default. With a solid fill at 70 % that is one coat more and
+no time lost; on an A3 of bands it moved 100 m of line that had run within that zone of ink under
+10 s old to ink over two minutes old.
+
 ## How it is made
 
 The shapes are polygons in micrometres, put together and cut by
