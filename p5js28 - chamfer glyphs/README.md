@@ -24,7 +24,7 @@ root run `python3 -m http.server 8000` and open <http://localhost:8000/p5js28%20
    <kbd>0</kbd> brings every panel back. Which panels were rolled is part of the link
    (*Panels cut again*, `number:times`).
 3. The **wheel** over the sheet changes the module, <kbd>+</kbd> <kbd>−</kbd> how much is cut
-   away. <kbd>L</kbd> layout, <kbd>F</kbd> fill, <kbd>Y</kbd> symmetry, <kbd>A</kbd> accent,
+   away. <kbd>L</kbd> layout, <kbd>F</kbd> fill, <kbd>H</kbd> the kind of line, <kbd>Y</kbd> symmetry, <kbd>A</kbd> accent,
    <kbd>I</kbd> invert (with <kbd>shift</kbd> backwards).
 4. **Download SVG** — everything, a file per pen, or a layer at a time — and plot it with plotly.
 
@@ -93,6 +93,29 @@ sharp corner — is left out, and the panel says how much.
 Also **hatched**, **cross-hatched**, **rings** (round and round inwards, the last half a pass in)
 and **outline**. A solid A4 with a 0.35 mm nib is about 100 m of line and half an hour; a 1 mm nib
 (pen 3 or 4) does it in a third of the time.
+
+A hatching is lines **so far apart** (mm, square to them) **at the angle asked** (0 along the bands,
+90 across; cross-hatched adds a second set turned by so much), and its **lines** are of one kind:
+
+- **straight** — passes, as the solid's, joined back and forth where the outline is drawn;
+- **dashed** — dashes so much of the **period** long;
+- **dotted** — a touch of the pen every period: a stipple, and slow (every dot is a lift);
+- **waves** — sines of that period, swinging so far (**swing**) each way;
+- **zigzag** — at 45° when the swing is a quarter of the period;
+- **steps** — square waves;
+- **loops** — a point on a rolling wheel: coils where the swing is over a sixth of the period.
+
+**Every other line shifted by half a period** lays dashes as bricks, dots as a triangular lattice and
+waves against each other. Every line is in step with the sheet (its period counted from the sheet's
+corner), so a line runs on from one shape into the next across a cut. The lines are cut to the shape
+exactly — a wave that pokes out of it is cut where it leaves — and curves turn under 15° at a point.
+
+**Outlined too** draws the outline round a hatching (rings and outline always have it). **Outline
+width**: up to the nib it is one pass half a nib in, as the solid's; wider, it is passes side by
+side from the edge inwards, as close as the solid's passes, and the hatching ends on the innermost.
+**Outline pen** draws the black's outline in a pen of its own — a red one, or a 1 mm nib that draws
+a 1 mm outline in one go (the hatching then ends on its middle, never past the shape). The accent's
+outline stays in the accent pen.
 
 **Accent pen**: some **islands** in it, some **cuts** filled with it a kerf in from the black,
 **whole panels**, or the **labels**.

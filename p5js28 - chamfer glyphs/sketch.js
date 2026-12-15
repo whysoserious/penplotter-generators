@@ -58,6 +58,7 @@ const NIBS = [0.25, 0.35, 0.5, 1];
 
 const LAYOUTS = ['bands', 'tape', 'round logo', 'grid', 'poster'];
 const FILLS = ['solid', 'hatched', 'cross-hatched', 'rings', 'outline'];
+const LINE_KINDS = ['straight', 'dashed', 'dotted', 'waves', 'zigzag', 'steps', 'loops'];
 const SYMS = ['none', 'mirror ↔', 'mirror ↕', 'mirror both', 'turned 180°'];
 const ACCENTS = ['none', 'islands', 'cuts', 'whole panels', 'labels'];
 const ENDS = ['flat', 'round'];
@@ -204,7 +205,14 @@ const settings = {
   fillAngle: 0,            // ° — the passes; 0 along the bands
   hatchGap: 1.2,           // mm
   crossAngle: 90,          // ° between the two hatchings
-  outlineToo: true,        // hatchings and rings get the outline too
+  outlineToo: true,        // hatchings get the outline too
+  hatchLine: 'straight',   // what a line of the hatching is
+  waveLen: 3,              // mm — one wave, a dash and its gap, dot to dot
+  waveAmp: 0.6,            // mm — how far a wave swings off its line
+  dashPct: 50,             // % of the period a dash is
+  lineShift: false,        // every other line shifted by half a period
+  outlineW: 0,             // mm — how wide the outline is; up to the nib — one pass
+  outlinePen: 0,           // the black's outline in a pen of its own; 0 — the shapes' pen
   accent: 'none',
   accentShare: 30,         // %
 
@@ -257,6 +265,15 @@ const SCENES = [
   { label: 'Cross-hatched', s: { fill: 'cross-hatched', hatchGap: 1.3, fillAngle: 45 } },
   { label: 'Rings round every shape', s: { fill: 'rings', hatchGap: 1.1 } },
   { label: 'Outlines only', s: { fill: 'outline', round: 0.3 } },
+  { label: 'Wide outlines, nothing inside', s: { fill: 'outline', outlineW: 1.2, module: 3, kerf: 1, round: 0.4 } },
+  { label: 'Hatched inside a red 1 mm outline', s: { fill: 'hatched', hatchGap: 1.1, fillAngle: 45, outlinePen: 4, outlineW: 1 } },
+  { label: 'Waves', s: { fill: 'hatched', hatchLine: 'waves', hatchGap: 1, waveLen: 3, waveAmp: 0.45 } },
+  { label: 'Zigzag at 45°', s: { fill: 'hatched', hatchLine: 'zigzag', hatchGap: 1.2, waveLen: 2.5, waveAmp: 0.625, outlineW: 0.7 } },
+  { label: 'Steps, every other shifted', s: { fill: 'hatched', hatchLine: 'steps', hatchGap: 1.5, waveLen: 2.5, waveAmp: 0.4, lineShift: true } },
+  { label: 'Loops', s: { fill: 'hatched', hatchLine: 'loops', hatchGap: 1.6, waveLen: 1.6, waveAmp: 0.6, fillAngle: 45 } },
+  { label: 'Dashes laid as bricks', s: { fill: 'hatched', hatchLine: 'dashed', hatchGap: 0.8, waveLen: 3, dashPct: 70, lineShift: true } },
+  { label: 'Dots, stippled', s: { fill: 'hatched', hatchLine: 'dotted', hatchGap: 0.9, waveLen: 1.04, lineShift: true, bands: 3 } },
+  { label: 'Cross-hatched waves', s: { fill: 'cross-hatched', hatchLine: 'waves', hatchGap: 1.6, waveLen: 4, waveAmp: 0.5, fillAngle: 45 } },
   { label: 'Receipt tape, 58 mm', s: { layout: 'tape' } },
   { label: 'Receipt tape, 80 mm, whole sections', s: { layout: 'tape', tapeW: 80, tapeFlow: 'whole sections', tear: 'zigzag', module: 3 } },
   { label: 'One long ribbon cut into strips', s: { layout: 'tape', tapeW: 40, labels: false, tear: 'none', tapeHead: false, tapeFoot: false, secMin: 60, secMax: 200, tapeGap: 5, ramp: 0 } },
@@ -317,6 +334,16 @@ function surprise() {
   s.tapeW = pick([40, 58, 58, 80]);
   s.accent = R() < 0.35 ? pick(ACCENTS.slice(1)) : 'none';
   s.invert = R() < 0.1;
+  if (R() < 0.25) {
+    s.fill = pick(['hatched', 'hatched', 'cross-hatched']);
+    s.hatchLine = pick(LINE_KINDS.filter(k => k !== 'dotted'));
+    s.hatchGap = +between(0.8, 2).toFixed(2);
+    s.fillAngle = pick([0, 45, 90, -45]);
+    s.waveLen = +between(1.5, 5).toFixed(1);
+    s.waveAmp = +between(0.2, Math.min(1.2, s.waveLen / 3)).toFixed(2);
+    s.lineShift = R() < 0.4;
+    s.outlineW = pick([0, 0, 0.7, 1]);
+  }
   lastScene = '';
   s.rolls = '';
   refreshControls();
@@ -706,6 +733,9 @@ function attachKeys() {
       case 'd': case 'D': surprise(); break;
       case 'l': case 'L': stepOf('layout', LAYOUTS, dir); syncVisibility(); break;
       case 'f': case 'F': stepOf('fill', FILLS, dir); break;
+      case 'h': case 'H':
+        if (s.fill !== 'hatched' && s.fill !== 'cross-hatched') s.fill = 'hatched';
+        stepOf('hatchLine', LINE_KINDS, dir); syncVisibility(); break;
       case 'y': case 'Y': stepOf('symmetry', SYMS, dir); break;
       case 'a': case 'A': stepOf('accent', ACCENTS, dir); break;
       case 'i': case 'I': s.invert = !s.invert; refreshControls(); update(); break;
@@ -760,12 +790,19 @@ function syncVisibility() {
   setVisible('ramp', L !== 'poster');
   show(['inlineGap', 'inlineEnds'], s.inlines > 0 || s.slashes > 0);
   const f = s.fill;
-  setVisible('fillPct', f === 'solid');
+  const hatchy = f === 'hatched' || f === 'cross-hatched', line = s.hatchLine;
+  const outlined = f === 'rings' || f === 'outline' || (hatchy && s.outlineToo);
+  setVisible('fillPct', f === 'solid' || (outlined && s.outlineW > 0));
   setVisible('trainMax', f === 'solid');
-  setVisible('fillAngle', f === 'solid' || f === 'hatched' || f === 'cross-hatched');
-  setVisible('hatchGap', f === 'hatched' || f === 'cross-hatched' || f === 'rings');
+  setVisible('fillAngle', f === 'solid' || hatchy);
+  setVisible('hatchGap', hatchy || f === 'rings');
   setVisible('crossAngle', f === 'cross-hatched');
-  setVisible('outlineToo', f === 'hatched' || f === 'cross-hatched');
+  setVisible('hatchLine', hatchy);
+  show(['waveLen', 'lineShift'], hatchy && line !== 'straight');
+  setVisible('waveAmp', hatchy && ['waves', 'zigzag', 'steps', 'loops'].includes(line));
+  setVisible('dashPct', hatchy && line === 'dashed');
+  setVisible('outlineToo', hatchy);
+  show(['outlineW', 'outlinePen'], outlined);
   setVisible('accentShare', s.accent !== 'none' && s.accent !== 'labels');
   setVisible('accentPen', s.accent !== 'none');
   show(['labelSize', 'labelWeight', 'labelLeft', 'labelMid', 'labelRight', 'labelAbove', 'labelPen'], s.labels);
@@ -868,7 +905,7 @@ function buildControls() {
   createDiv('').parent(sec).class('note keys').html(
     '<div><kbd>click</kbd> a panel — cut it again · <kbd>shift</kbd>+<kbd>click</kbd> — back · <kbd>0</kbd> every panel back</div>' +
     '<div><kbd>wheel</kbd> the module · <kbd>+</kbd><kbd>−</kbd> more or less cut away</div>' +
-    '<div><kbd>L</kbd> next layout · <kbd>F</kbd> next fill · <kbd>Y</kbd> symmetry · <kbd>A</kbd> accent · <kbd>I</kbd> invert (with <kbd>shift</kbd> back)</div>' +
+    '<div><kbd>L</kbd> next layout · <kbd>F</kbd> next fill · <kbd>H</kbd> kind of line · <kbd>Y</kbd> symmetry · <kbd>A</kbd> accent · <kbd>I</kbd> invert (with <kbd>shift</kbd> back)</div>' +
     '<div><kbd>ctrl</kbd>+<kbd>wheel</kbd> zoom the drawing · <kbd>ctrl</kbd>+<kbd>drag</kbd> or the middle button move it · <kbd>Z</kbd> in, <kbd>shift</kbd>+<kbd>Z</kbd> out · <kbd>V</kbd> all of it</div>' +
     '<div><kbd>S</kbd> next scene, <kbd>shift</kbd>+<kbd>S</kbd> back · <kbd>D</kbd> the dice</div>' +
     '<div><kbd>R</kbd> new seed · <kbd>[</kbd> <kbd>]</kbd> step it · <kbd>X</kbd> cut guides · <kbd>G</kbd> guides and panel numbers</div>');
@@ -976,17 +1013,34 @@ function buildControls() {
 
   sec = addSection(root, 'Ink');
   addSelect(sec, 'The black', 'fill', FILLS, resync,
-    '<b>solid</b> — pulled in by half a nib, gone round, and crossed by passes; <b>hatched</b>, <b>cross-hatched</b>; ' +
-    '<b>rings</b> — round and round inwards; <b>outline</b> — gone round only. <b>F</b> steps.');
+    '<b>solid</b> — pulled in by half a nib, gone round, and crossed by passes; <b>hatched</b>, <b>cross-hatched</b> — lines ' +
+    'of the kind below; <b>rings</b> — round and round inwards; <b>outline</b> — gone round only. <b>F</b> steps.');
   addSlider(sec, 'Passes apart (% of the nib)', 'fillPct', 40, 130, 1,
     '100 — the passes touch; 85 — they overlap a little, and no hair of paper is left. Above 100 it shows.');
   addSlider(sec, 'Passes drawn in one go (m)', 'trainMax', 0, 50, 0.5,
     '0 — the pen is lifted after every pass; a rapidograph drawing black for minutes on end runs dry, ' +
     'and a lift lets air into it. Above — passes are joined back and forth up to that much line; 50 — no end.');
   addSlider(sec, 'Passes at (°)', 'fillAngle', -90, 90, 1, '0 — along the bands; 90 — across; 45 along the diagonals.');
-  addSlider(sec, 'Lines apart (mm)', 'hatchGap', 0.2, 10, 0.05);
+  addSlider(sec, 'Lines apart (mm)', 'hatchGap', 0.2, 10, 0.05,
+    'From one line to the next, square to them; never closer than half the nib.');
   addSlider(sec, 'Second hatching turned by (°)', 'crossAngle', 10, 90, 1);
-  addCheckbox(sec, 'Outlined too', 'outlineToo');
+  addSelect(sec, 'Lines', 'hatchLine', LINE_KINDS, resync,
+    '<b>straight</b>; <b>dashed</b>; <b>dotted</b> — a touch of the pen each, so slow; <b>waves</b>; <b>zigzag</b> — ' +
+    'at 45° when the swing is a quarter of the period; <b>steps</b> — square waves; <b>loops</b> — a coil when the swing ' +
+    'is over a sixth of the period. Every line in step with the sheet, so they run on from shape to shape. <b>H</b> steps.');
+  addSlider(sec, 'Period (mm)', 'waveLen', 0.3, 20, 0.05,
+    'One wave, one dash and its gap, or dot to dot.');
+  addSlider(sec, 'Swing (mm)', 'waveAmp', 0, 6, 0.05,
+    'How far a line swings off its middle, each way; more than half the lines apart and they cross when shifted.');
+  addSlider(sec, 'Dash (% of the period)', 'dashPct', 5, 95, 1);
+  addCheckbox(sec, 'Every other line shifted by half a period', 'lineShift');
+  addCheckbox(sec, 'Outlined too', 'outlineToo', resync);
+  addSlider(sec, 'Outline width (mm)', 'outlineW', 0, 8, 0.05,
+    'Up to the nib — one pass half a nib in. Wider — passes side by side from the edge inwards, as close as the ' +
+    'solid\'s; the lines inside end on the innermost.');
+  addPenSelect(sec, 'Outline pen', 'outlinePen',
+    'The black\'s outline in a pen of its own — a 1 mm nib draws a wide one in one go. The accent keeps its own pen.',
+    'the shapes\' pen');
   addSelect(sec, 'Accent pen', 'accent', ACCENTS, resync,
     '<b>islands</b> — some islands in the accent pen; <b>cuts</b> — some cuts filled, a kerf in from the black; ' +
     '<b>whole panels</b>; <b>labels</b>. <b>A</b> steps.');
@@ -1148,7 +1202,7 @@ function updateStats() {
 function metaComment() {
   const s = settings, pens = [];
   for (let i = 0; i < SLOTS; i++) if (perPen && perPen[i].strokes) pens.push(penLabel(i));
-  return `chamfer glyphs — layout=${s.layout} module=${s.module}mm white=${s.white}% fill=${s.fill} kerf=${s.kerf}mm ` +
+  return `chamfer glyphs — layout=${s.layout} module=${s.module}mm white=${s.white}% fill=${s.fill}${s.fill === 'hatched' || s.fill === 'cross-hatched' ? `/${s.hatchLine}` : ''} kerf=${s.kerf}mm ` +
     `${s.symmetry !== 'none' ? `symmetry=${s.symmetry} ` : ''}${s.accent !== 'none' ? `accent=${s.accent} ` : ''}` +
     `${s.cropMarks ? `cutguides=${s.cropMarkAt}<=${s.cropMarkGap}mm ` : ''}seed=${s.seed}${s.rolls ? ` rolls=${s.rolls}` : ''} ` +
     `pens=[${pens.join('; ')}] strokes=${strokes}`;
@@ -1157,7 +1211,8 @@ function metaComment() {
 function fileStem() {
   const s = settings;
   const paper = s.paper === 'custom' ? `${s.customW}x${s.customH}mm` : `${s.paper}-${s.orientation}`;
-  return `chamfer glyphs ${s.layout} ${s.fill} seed${s.seed} ${paper}`;
+  const fill = (s.fill === 'hatched' || s.fill === 'cross-hatched') && s.hatchLine !== 'straight' ? `${s.fill} ${s.hatchLine}` : s.fill;
+  return `chamfer glyphs ${s.layout} ${fill} seed${s.seed} ${paper}`;
 }
 function applyCanvasDisplay() {
   const [pw, ph] = paperDims();
@@ -2050,16 +2105,26 @@ function inkShapes(paths, pen, lay, how, coarse) {
   const inner = offset(paths, -r);
   if (!coarse) NOTES.lost += touchThin(paths, inner, r, how === 'solid');
   if (!inner.length) return;
-  const outline = how === 'outline' || how === 'solid' || how === 'rings' || s.outlineToo;
-  if (outline) for (const p of inner) emitPath(p, true);
-  if (how === 'solid') scanFill(inner, Math.max(0.02, s.fillPct / 100 * nib) * (coarse ? 3 : 1), s.fillAngle, true);
-  else if (how === 'hatched') scanFill(inner, Math.max(nib * 0.5, s.hatchGap), s.fillAngle, s.outlineToo);
-  else if (how === 'cross-hatched') {
-    scanFill(inner, Math.max(nib * 0.5, s.hatchGap), s.fillAngle, s.outlineToo);
-    scanFill(inner, Math.max(nib * 0.5, s.hatchGap), s.fillAngle + s.crossAngle, s.outlineToo);
+  if (how === 'solid') {
+    for (const p of inner) emitPath(p, true);
+    scanFill(inner, Math.max(0.02, s.fillPct / 100 * nib) * (coarse ? 3 : 1), s.fillAngle, true);
+    return;
+  }
+  const hatchy = how === 'hatched' || how === 'cross-hatched';
+  // what the hatching or the rings are cut to: the middle of the outline's innermost pass
+  const region = hatchy && !s.outlineToo ? inner : outlineBand(paths, pen, lay, inner, coarse);
+  PEN = pen; LAY = lay;
+  if (!region.length || how === 'outline') return;
+  const gap = Math.max(nib * 0.5, s.hatchGap);
+  if (hatchy) {
+    const turns = how === 'cross-hatched' ? [0, s.crossAngle] : [0];
+    for (const t of turns) {
+      if (s.hatchLine === 'straight') scanFill(region, gap, s.fillAngle + t, s.outlineToo);
+      else styledFill(region, gap * (coarse ? 2 : 1), s.fillAngle + t, s.hatchLine);
+    }
   } else if (how === 'rings') {
-    const g = Math.max(nib * 0.5, s.hatchGap) * (coarse ? 2 : 1);
-    let cur = inner;
+    const g = gap * (coarse ? 2 : 1);
+    let cur = region;
     for (let k = 0; k < 4000; k++) {
       let next = offset(cur, -g);
       if (!next.length) {
@@ -2072,6 +2137,233 @@ function inkShapes(paths, pen, lay, how, coarse) {
       cur = next;
     }
   }
+}
+
+// The outline, as wide as asked: passes side by side from the edge inwards, as close as the
+// solid fill's, in the shapes' pen or the black's outline pen. Up to the nib it is one pass
+// half a nib in, as it always was. Returns the middle of the innermost pass — the hatching
+// ends on it — or nothing where the outline fills the shape.
+function outlineBand(paths, pen, lay, inner, coarse) {
+  const s = settings;
+  const op = lay === L_BLACK && s.outlinePen >= 1 ? penIdx(s.outlinePen) : pen;
+  const on = penW(op), ro = on / 2, W = Math.max(on, s.outlineW);
+  PEN = op; LAY = lay;
+  if (op === pen && W <= on * 1.0001) {
+    for (const p of inner) emitPath(p, true);
+    return inner;
+  }
+  const step = Math.max(0.02, s.fillPct / 100 * on) * (coarse ? 3 : 1);
+  const n = W > on * 1.0001 ? Math.ceil((W - on) / step - 1e-9) + 1 : 1;
+  let last = null;
+  for (let i = 0; i < n; i++) {
+    const d = ro + (n > 1 ? i * (W - on) / (n - 1) : 0);
+    const ring = op === pen && i === 0 ? inner : offset(paths, -d);
+    if (!ring.length) return [];
+    for (const p of ring) emitPath(p, true);
+    last = ring;
+  }
+  // a wider hatching pen ends further in, so its ink never runs past the shape
+  const end = Math.max(W - ro, penW(pen) / 2);
+  return end === W - ro ? last : offset(paths, -end);
+}
+
+// The shape's edges seen along lines at angle a: [v0, v1, u0, u1] with v0 < v1, sorted by
+// v0, and the edges that lie along such a line, [v, u0, u1].
+function scanEdges(paths, ca, sa) {
+  const E = [], H = [];
+  let vmin = Infinity, vmax = -Infinity;
+  for (const p of paths) {
+    const n = p.length;
+    for (let i = 0; i < n; i++) {
+      const P0 = p[i], P1 = p[(i + 1) % n];
+      const x0 = P0.X / CS, y0 = P0.Y / CS, x1 = P1.X / CS, y1 = P1.Y / CS;
+      const u0 = x0 * ca + y0 * sa, v0 = -x0 * sa + y0 * ca, u1 = x1 * ca + y1 * sa, v1 = -x1 * sa + y1 * ca;
+      if (v0 < vmin) vmin = v0; if (v0 > vmax) vmax = v0;
+      if (v1 < vmin) vmin = v1; if (v1 > vmax) vmax = v1;
+      if (v0 === v1) { H.push([v0, Math.min(u0, u1), Math.max(u0, u1)]); continue; }
+      if (v0 < v1) E.push([v0, v1, u0, u1]); else E.push([v1, v0, u1, u0]);
+    }
+  }
+  E.sort((p, q) => p[0] - q[0]);
+  return { E, H, vmin, vmax };
+}
+
+// Where lines v = vs[i] (ascending) cross the edges: the inside between every other two.
+function crossings(E, vs) {
+  let active = [], ei = 0;
+  const out = [];
+  for (const v of vs) {
+    while (ei < E.length && E[ei][0] <= v) active.push(E[ei++]);
+    active = active.filter(e => e[1] > v);
+    const xs = [];
+    for (const e of active) if (e[0] <= v) xs.push(e[2] + (v - e[0]) * (e[3] - e[2]) / (e[1] - e[0]));
+    xs.sort((p, q) => p - q);
+    out.push(xs);
+  }
+  return out;
+}
+
+// A hatching of lines that are not straight: dashes, dots, waves, a zigzag, steps or loops,
+// on lines gap mm apart on the grid the straight hatching uses, every wave in step with the
+// sheet (its phase is counted from the sheet's origin), so lines run on from one shape into
+// the next. Dashes and dots are cut from the passes; the rest are made along the stretches a
+// line swings over and clipped to the shape.
+function styledFill(paths, gap, angDeg, kind) {
+  const s = settings, a = rad(angDeg), ca = Math.cos(a), sa = Math.sin(a);
+  const { E, H, vmin, vmax } = scanEdges(paths, ca, sa);
+  if (!E.length) return;
+  const L = Math.max(0.1, s.waveLen);
+  const phaseOf = k => (s.lineShift && (k & 1) ? L / 2 : 0);
+  const back = (u, v) => [u * ca - v * sa, u * sa + v * ca];
+  if (kind === 'dashed' || kind === 'dotted') {
+    const k0 = Math.ceil(vmin / gap), k1 = Math.floor(vmax / gap), vs = [];
+    for (let k = k0; k <= k1; k++) vs.push(k * gap);
+    const X = crossings(E, vs), d = L * clamp(s.dashPct, 1, 99) / 100;
+    for (let i = 0; i < vs.length; i++) {
+      const v = vs[i], ph = phaseOf(k0 + i), xs = X[i];
+      for (let j = 0; j + 1 < xs.length; j += 2) {
+        const ua = xs[j], ub = xs[j + 1];
+        if (kind === 'dotted') {
+          for (let u = ph + Math.ceil((ua - ph) / L) * L; u <= ub; u += L) emitDot(...back(u, v));
+        } else {
+          for (let u = ph + Math.floor((ua - ph) / L) * L; u < ub; u += L) {
+            const lo = Math.max(u, ua), hi = Math.min(u + d, ub);
+            if (hi - lo > 1e-4) { const p = back(lo, v), q = back(hi, v); emit([p[0], q[0]], [p[1], q[1]], 2); }
+          }
+        }
+      }
+    }
+    return;
+  }
+  const A = Math.max(0, s.waveAmp);
+  const k0 = Math.ceil((vmin - A) / gap), k1 = Math.floor((vmax + A) / gap);
+  if (k1 < k0) return;
+  // the stretches of each line where the shape is within reach of its swing
+  const los = [], his = [];
+  for (let k = k0; k <= k1; k++) { los.push(k * gap - A); his.push(k * gap + A); }
+  const XL = crossings(E, los), XH = crossings(E, his);
+  const Hs = H.slice().sort((p, q) => p[0] - q[0]);
+  const pad = L + A + 0.01;
+  const shape = waveShape(kind, L, A);
+  let active = [], ei = 0, hi0 = 0;
+  for (let i = 0; i <= k1 - k0; i++) {
+    const k = k0 + i, v = k * gap, lo = los[i], hi = his[i];
+    while (ei < E.length && E[ei][0] <= hi) active.push(E[ei++]);
+    active = active.filter(e => e[1] >= lo);
+    // the edges a line of this row may cross: [au, av, bu, bv, umin, umax]
+    const cand = [], spans = [];
+    for (const e of active) {
+      const ta = Math.max(e[0], lo), tb = Math.min(e[1], hi);
+      if (ta > tb) continue;
+      const ua = e[2] + (ta - e[0]) * (e[3] - e[2]) / (e[1] - e[0]), ub = e[2] + (tb - e[0]) * (e[3] - e[2]) / (e[1] - e[0]);
+      cand.push([e[2], e[0], e[3], e[1], Math.min(ua, ub), Math.max(ua, ub)]);
+      spans.push([Math.min(ua, ub), Math.max(ua, ub)]);
+    }
+    while (hi0 < Hs.length && Hs[hi0][0] < lo) hi0++;
+    for (let h = hi0; h < Hs.length && Hs[h][0] <= hi; h++) {
+      const [hv, ua, ub] = Hs[h];
+      cand.push([ua, hv, ub, hv, ua, ub]);
+      spans.push([ua, ub]);
+    }
+    for (const xs of [XL[i], XH[i]]) for (let j = 0; j + 1 < xs.length; j += 2) spans.push([xs[j], xs[j + 1]]);
+    if (!spans.length) continue;
+    spans.sort((p, q) => p[0] - q[0]);
+    const cut = rowCutter(cand, spans[0][0] - pad, spans[spans.length - 1][1] + pad, L);
+    const ph = phaseOf(k);
+    let u0 = spans[0][0] - pad, u1 = spans[0][1] + pad;
+    const flush = () => cut(wavePts(shape, u0, u1, ph), v, back);
+    for (let j = 1; j < spans.length; j++) {
+      if (spans[j][0] - pad <= u1) { u1 = Math.max(u1, spans[j][1] + pad); continue; }
+      flush();
+      u0 = spans[j][0] - pad; u1 = spans[j][1] + pad;
+    }
+    flush();
+  }
+}
+
+// Keeps the parts of one row's lines inside the shape. Every line starts outside it (well
+// before the first of the shape in its reach), and goes in and out at each edge it crosses;
+// the edges are looked up by where along the row they are. A point on an edge's line counts
+// as on its positive side, so a line through a corner crosses once or not at all.
+function rowCutter(cand, uLo, uHi, L) {
+  const nb = clamp(Math.ceil((uHi - uLo) / Math.max(0.25, L / 2)), 1, 4096), bw = (uHi - uLo) / nb || 1;
+  const buckets = Array.from({ length: nb }, () => []);
+  const bOf = u => clamp(Math.floor((u - uLo) / bw), 0, nb - 1);
+  cand.forEach((c, ci) => { for (let b = bOf(c[4]), b1 = bOf(c[5]); b <= b1; b++) buckets[b].push(ci); });
+  const seen = new Int32Array(cand.length).fill(-1);
+  let stamp = 0;
+  const ts = [];
+  return (pts, v, back) => {
+    let inside = false, xs = [], ys = [];
+    const put = (u, w) => { const q = back(u, v + w); xs.push(q[0]); ys.push(q[1]); };
+    const out = () => { if (xs.length >= 2) emit(xs, ys, xs.length); xs = []; ys = []; };
+    for (let j = 0; j + 1 < pts.length; j++) {
+      const pu = pts[j][0], pw = pts[j][1] + v, qu = pts[j + 1][0], qw = pts[j + 1][1] + v;
+      const du = qu - pu, dw = qw - pw;
+      ts.length = 0;
+      stamp++;
+      for (let b = bOf(Math.min(pu, qu)), b1 = bOf(Math.max(pu, qu)); b <= b1; b++) {
+        for (const ci of buckets[b]) {
+          if (seen[ci] === stamp) continue;
+          seen[ci] = stamp;
+          const c = cand[ci];
+          // the edge's ends on either side of the segment's line, and the segment's on either side of the edge's
+          const sa = du * (c[1] - pw) - dw * (c[0] - pu), sb = du * (c[3] - pw) - dw * (c[2] - pu);
+          if ((sa >= 0) === (sb >= 0)) continue;
+          const eu = c[2] - c[0], ew = c[3] - c[1];
+          const tp = eu * (pw - c[1]) - ew * (pu - c[0]), tq = eu * (qw - c[1]) - ew * (qu - c[0]);
+          if ((tp >= 0) === (tq >= 0)) continue;
+          ts.push(tp / (tp - tq));
+        }
+      }
+      if (ts.length > 1) ts.sort((p, q) => p - q);
+      for (const t of ts) {
+        put(pu + du * t, pw + dw * t - v);
+        if (inside) out();
+        inside = !inside;
+      }
+      if (inside) put(qu, qw - v);
+    }
+    out();
+  };
+}
+
+const WAVE_TURN = 15;              // ° — the most a hatching's curve turns at one point (plotly slows past 20)
+
+// One period of a line of the hatching, as [phase (0–1), how far off the line] — the curves
+// cut where they have turned WAVE_TURN since the last point, so they are fine at the bends
+// and long where they run straight.
+function waveShape(kind, L, A) {
+  const TAU = 2 * Math.PI, turn = rad(WAVE_TURN);
+  if (kind === 'zigzag') return { kind, L, A, pts: [[0, -A], [0.5, A]] };
+  if (kind === 'steps') return { kind, L, A, pts: [[0, -A], [0.5, -A], [0.5, A], [1, A]] };
+  const c = L / TAU, k = TAU / L;
+  // how fast the curve turns, per radian of its parameter
+  const rate = kind === 'waves'
+    ? t => Math.abs(A * k * Math.sin(t)) / (1 + Math.pow(A * k * Math.cos(t), 2))
+    : t => Math.abs(A * c * Math.cos(t) - A * A) / Math.max(1e-12, c * c + A * A - 2 * A * c * Math.cos(t));
+  const at = kind === 'waves' ? t => [t / TAU, A * Math.sin(t)] : t => [(c * t - A * Math.sin(t)) / L, -A * Math.cos(t)];
+  const N = 4096, most = TAU / (kind === 'waves' ? 8 : 12), pts = [at(0)];
+  let acc = 0, last = 0;
+  for (let i = 1; i < N; i++) {
+    const t = i * TAU / N;
+    acc += rate(t - TAU / N / 2) * TAU / N;
+    if (acc >= turn || t - last >= most) { pts.push(at(t)); acc = 0; last = t; }
+  }
+  return { kind, L, A, pts };
+}
+
+// The line within u0 to u1 — whole periods, counted from the sheet's origin — as [u, how far
+// off the line]. It must not run past them: beyond is another stretch, maybe inside a shape.
+// Both ends are then at most a period and a swing in, and the stretch is padded by that.
+function wavePts(shape, u0, u1, ph) {
+  const { L, A, pts } = shape, out = [];
+  // a loop reaches A before and after its own place along the line
+  const m0 = Math.ceil((u0 - ph + A) / L), m1 = Math.floor((u1 - ph - A) / L);
+  if (m1 <= m0) return out;
+  for (let m = m0; m < m1; m++) for (const [f, w] of pts) out.push([ph + (m + f) * L, w]);
+  out.push([ph + m1 * L + pts[0][0] * L, pts[0][1]]);
+  return out;
 }
 
 // What the pen cannot get into: black narrower than the nib. A strip of it is one touch of
@@ -2116,36 +2408,16 @@ function scanFill(paths, gap, angDeg, trains) {
   const most = settings.trainMax >= 50 ? Infinity : settings.trainMax * 1000;
   if (most <= 0) trains = false;
   const a = rad(angDeg), ca = Math.cos(a), sa = Math.sin(a);
-  const E = [];
-  let vmin = Infinity, vmax = -Infinity;
-  for (const p of paths) {
-    const n = p.length;
-    for (let i = 0; i < n; i++) {
-      const P0 = p[i], P1 = p[(i + 1) % n];
-      const x0 = P0.X / CS, y0 = P0.Y / CS, x1 = P1.X / CS, y1 = P1.Y / CS;
-      const u0 = x0 * ca + y0 * sa, v0 = -x0 * sa + y0 * ca, u1 = x1 * ca + y1 * sa, v1 = -x1 * sa + y1 * ca;
-      if (v0 === v1) continue;
-      if (v0 < v1) E.push([v0, v1, u0, u1]); else E.push([v1, v0, u1, u0]);
-      if (v0 < vmin) vmin = v0; if (v0 > vmax) vmax = v0;
-      if (v1 < vmin) vmin = v1; if (v1 > vmax) vmax = v1;
-    }
-  }
+  const { E, vmin, vmax } = scanEdges(paths, ca, sa);
   if (!E.length) return;
-  E.sort((p, q) => p[0] - q[0]);
-  const k0 = Math.ceil(vmin / gap), k1 = Math.floor(vmax / gap);
-  let active = [], ei = 0;
-  const rows = [];
-  for (let k = k0; k <= k1; k++) {
-    const v = k * gap;
-    while (ei < E.length && E[ei][0] <= v) active.push(E[ei++]);
-    active = active.filter(e => e[1] > v);
-    const xs = [];
-    for (const e of active) if (e[0] <= v) xs.push(e[2] + (v - e[0]) * (e[3] - e[2]) / (e[1] - e[0]));
-    xs.sort((p, q) => p - q);
-    const row = [];
+  const k0 = Math.ceil(vmin / gap), k1 = Math.floor(vmax / gap), vs = [];
+  for (let k = k0; k <= k1; k++) vs.push(k * gap);
+  const X = crossings(E, vs), rows = [];
+  vs.forEach((v, i) => {
+    const xs = X[i], row = [];
     for (let j = 0; j + 1 < xs.length; j += 2) if (xs[j + 1] - xs[j] > 1e-4) row.push({ a: xs[j], b: xs[j + 1], next: null, prevN: 0, nextN: 0, used: false });
     rows.push({ v, segs: row });
-  }
+  });
   const back = (u, v) => [u * ca - v * sa, u * sa + v * ca];
   // which passes follow one another: overlapping, and alone in doing so
   if (trains) {
@@ -2277,7 +2549,8 @@ function buildShapes() {
 }
 
 // A stroke shorter than the shortest asked for is left out — not a dot of the cut guides,
-// a perforation or a tape's corner, which are dots on purpose.
+// a perforation, a tape's corner or a dotted hatching, which are dots on purpose (a dot is a
+// stub exactly EPS long).
 function dropShort(sh) {
   const min = settings.minPiece, n = sh.ink.length;
   if (!(min > 0)) return sh;
@@ -2286,7 +2559,7 @@ function dropShort(sh) {
     if (sh.lay[i] === L_GUIDES || sh.lay[i] === L_TEARS) { keep.push(i); continue; }
     let L = 0;
     for (let k = sh.off[i]; k < sh.off[i + 1] - 1; k++) L += Math.hypot(sh.pts[k * 2 + 2] - sh.pts[k * 2], sh.pts[k * 2 + 3] - sh.pts[k * 2 + 1]);
-    if (L >= min) keep.push(i);
+    if (L >= min || (sh.off[i + 1] - sh.off[i] === 2 && Math.abs(L - EPS) < 1e-9)) keep.push(i);
   }
   if (keep.length === n) return sh;
   let np = 0;
@@ -3579,11 +3852,12 @@ function addSelect(parent, labelText, key, options, onChange, hint) {
 }
 
 // A select of the pens, by number, each named for what it is now.
-function addPenSelect(parent, labelText, key, hint) {
+function addPenSelect(parent, labelText, key, hint, noneLabel) {
   const field = createDiv('').parent(parent).class('field');
   fieldDivs[key] = field;
   createSpan(labelText).parent(field).class('label');
   const sel = createSelect().parent(field);
+  if (noneLabel) sel.option(noneLabel, '0');
   for (let i = 0; i < SLOTS; i++) sel.option(penLabel(i), String(i + 1));
   sel.selected(String(settings[key]));
   if (hint) createDiv(hint).parent(field).class('note');
@@ -3596,7 +3870,7 @@ function addPenSelect(parent, labelText, key, hint) {
 function refreshPenSelects() {
   for (const sel of penSelects) {
     const o = sel.elt.options;
-    for (let i = 0; i < o.length && i < SLOTS; i++) o[i].text = penLabel(i);
+    for (const opt of o) { const i = Number(opt.value) - 1; if (i >= 0 && i < SLOTS) opt.text = penLabel(i); }
   }
   slotSwatches.forEach((sw, i) => sw.style('background', penCol(i)));
 }
