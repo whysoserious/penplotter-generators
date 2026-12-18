@@ -22,28 +22,42 @@
 
 const PAPER_SIZES = {
   'A0': [841, 1189], 'A1': [594, 841], 'A2': [420, 594],
-  'A3': [297, 420],  'A4': [210, 297], 'A5': [148, 210],
+  'A3': [297, 420],  'A4': [210, 297], 'A5': [148, 210], 'A6': [105, 148],
   'B0': [1000, 1414],'B1': [707, 1000],'B2': [500, 707],
-  'B3': [353, 500],  'B4': [250, 353], 'B5': [176, 250],
+  'B3': [353, 500],  'B4': [250, 353], 'B5': [176, 250], 'B6': [125, 176],
 };
 const PAPERS = Object.keys(PAPER_SIZES).concat('custom');
+const UNITS = { 'mm': 1, 'cm': 10 };
 
 const PAPER_TONES = {
   'white': '#fbfaf5', 'cream': '#f1e8d6', 'grey': '#8e9196', 'black': '#151517',
 };
 const TONES = Object.keys(PAPER_TONES).concat('custom');
 
-// The drawer: rapidographs in black and red, ink markers in red, silver and white.
+// The drawer: rapidographs, black and red so far and the colours that may join them; the
+// markers stay to be picked, but no default and no scene of plain paper counts on them.
 const PEN_KINDS = {
-  'black':         { col: '#1b1b1b', w: 0.3 },
-  'red':           { col: '#c8261d', w: 0.3 },
+  'black':         { col: '#1b1b1b', w: 0.35 },
+  'red':           { col: '#c8261d', w: 0.35 },
+  'blue':          { col: '#1f4fa8', w: 0.35 },
+  'green':         { col: '#1c7a46', w: 0.35 },
+  'orange':        { col: '#e0701a', w: 0.35 },
+  'violet':        { col: '#6a3b9c', w: 0.35 },
+  'yellow':        { col: '#e3b505', w: 0.35 },
+  'turquoise':     { col: '#12939a', w: 0.35 },
+  'pink':          { col: '#d9488b', w: 0.35 },
+  'brown':         { col: '#7a4a2a', w: 0.35 },
+  'grey':          { col: '#7c7f85', w: 0.35 },
+  'white':         { col: '#f7f6f1', w: 0.35 },
+  'gold':          { col: '#b8902f', w: 0.35 },
   'red marker':    { col: '#d9342a', w: 3 },
   'silver marker': { col: '#adb1b7', w: 3 },
   'white marker':  { col: '#f7f6f1', w: 3 },
-  'other':         { col: '#2a5bd7', w: 0.5 },
+  'other':         { col: '#2a5bd7', w: 0.35 },
 };
 const KINDS = Object.keys(PEN_KINDS);
-const SLOTS = 5;
+const SLOTS = 6;
+const NIBS = [0.25, 0.35, 0.5, 1];
 
 const CARRIERS = ['lines', 'rings', 'rays', 'spiral'];
 const SOURCES  = ['pillows', 'blobs', 'noise', 'ripples', 'formula', 'word', 'photo', 'even'];
@@ -52,6 +66,7 @@ const ECHOES   = ['none', 'everywhere', 'patches', 'tone band', 'every n-th line
 const BORDERS  = ['none', 'line', 'double'];
 const FACES    = ['sans', 'serif', 'mono'];
 const MARK_AT  = ['sheet', 'picture'];
+const FRAMES   = ['rectangle', 'rounded', 'disc', 'ellipse', 'hexagon', 'octagon', 'diamond', 'arch'];
 
 const FORMULAS = [
   { label: '— a formula to start from —' },
@@ -102,7 +117,8 @@ const settings = {
   // paper
   paper: 'A3',
   orientation: 'landscape',
-  customW: 500,
+  customUnit: 'mm',        // how the custom size is typed; it is kept in mm
+  customW: 500,            // mm
   customH: 400,
   margin: 20,
   paperTone: 'white',
@@ -111,14 +127,17 @@ const settings = {
   cropMarks: true,         // cut guides — dots to lay the guillotine's blade through
   cropMarkAt: 'sheet',
   cropMarkGap: 400,        // mm — the most that is ever left between two dots
+  frame: 'rectangle',      // the shape the picture is cut to
 
-  // the pens
-  pen1Kind: 'black',         pen1W: 0.3, pen1Col: '#1b1b1b',
-  pen2Kind: 'red',           pen2W: 0.3, pen2Col: '#c8261d',
-  pen3Kind: 'red marker',    pen3W: 3,   pen3Col: '#d9342a',
-  pen4Kind: 'silver marker', pen4W: 3,   pen4Col: '#adb1b7',
-  pen5Kind: 'white marker',  pen5W: 3,   pen5Col: '#f7f6f1',
+  // the pens: what is in the drawer — black and red, four nibs each
+  pen1Kind: 'black', pen1W: 0.35, pen1Col: '#1b1b1b',
+  pen2Kind: 'red',   pen2W: 0.35, pen2Col: '#c8261d',
+  pen3Kind: 'black', pen3W: 1,    pen3Col: '#1b1b1b',
+  pen4Kind: 'red',   pen4W: 1,    pen4Col: '#c8261d',
+  pen5Kind: 'black', pen5W: 0.25, pen5Col: '#1b1b1b',
+  pen6Kind: 'red',   pen6W: 0.25, pen6Col: '#c8261d',
   linePen: 1, echoPen: 2, borderPen: 1,
+  inkMix: true,            // the preview shows inks through one another
 
   seed: 4,
 
@@ -324,6 +343,7 @@ const settings = {
   joinStrokes: true,    // strokes that meet end to end are drawn as one
   wetSafe: true,        // the order keeps the pen off ink still wet
   dryTime: 120,         // s — how long ink stays wet
+  wetZone: 2,           // × the line — how wide the paper round a line stays wet
   liveUpdate: true,
   showGuides: false,
   pngDpi: 200,
@@ -465,11 +485,18 @@ const SCENES = [
       soften: 1.2, minPiece: 1.2 } },
   { label: 'Silver and white markers on black', s: {
       paper: 'B2', paperTone: 'black', paperColor: PAPER_TONES.black, linePen: 5, echoPen: 4,
+      pen4Kind: 'silver marker', pen4W: 3, pen4Col: PEN_KINDS['silver marker'].col,
+      pen5Kind: 'white marker', pen5W: 3, pen5Col: PEN_KINDS['white marker'].col,
       invert: true, pitch: 20, wide: 86, thin: 0, liftBelow: 4, echo: 'patches',
       echoShare: 35, minPiece: 4, detail: 1 } },
 ];
 
 const setters   = {};
+// a second thing to do when a key is set from outside, after the first
+function bind(key, fn) {
+  const had = setters[key];
+  setters[key] = had ? v => { had(v); fn(v); } : fn;
+}
 const fieldDivs = {};
 let statsDiv, linkDiv, penListDiv, layerButtons = {}, penSelects = [], slotSwatches = [];
 let photoNote, fnNote;
@@ -651,7 +678,7 @@ function paperDims() {
   return settings.orientation === 'portrait' ? [a, b] : [b, a];
 }
 
-function penW(i) { return clamp(Number(settings[`pen${i + 1}W`]) || 0.3, 0.05, 30); }
+function penW(i) { return clamp(Number(settings[`pen${i + 1}W`]) || 0.35, 0.05, 30); }
 function penCol(i) { return settings[`pen${i + 1}Col`] || '#000000'; }
 function penKind(i) { return settings[`pen${i + 1}Kind`] || 'black'; }
 function penIdx(v) { return clamp(Math.round(Number(v) || 1), 1, SLOTS) - 1; }
@@ -676,7 +703,7 @@ function penArea(i) {
 }
 
 // The passes go down in the order of the pens.
-function penOrder() { return [0, 1, 2, 3, 4]; }
+function penOrder() { return Array.from({ length: SLOTS }, (_, i) => i); }
 
 function previewScale() {
   const [w, h] = paperDims();
@@ -4190,7 +4217,89 @@ function emit(xs, ys, n) {
   } else emitFlat(xs, ys, n);
 }
 
+// Cut to the frame first, when the picture is not a plain rectangle; the border follows the
+// frame itself and is not cut.
 function emitFlat(xs, ys, n) {
+  if (FR.on && LAY !== L_BORDER) emitFramed(xs, ys, n); else emitBox(xs, ys, n);
+}
+
+// The frame: its middle, its half sizes and the half of its short side, set as a sheet is built.
+const FR = { on: false, cx: 0, cy: 0, hw: 0, hh: 0, S: 0 };
+const FRAME_STEP = 0.8;            // mm — how often a stroke is asked whether it is still inside
+
+// How far inside the frame a place of the paper is, about; below 0 it is outside.
+function inFrame(x, y) {
+  const u = Math.abs(x - FR.cx), v = Math.abs(y - FR.cy), w = FR.hw, h = FR.hh;
+  switch (settings.frame) {
+    case 'disc': return FR.S - Math.hypot(u, v);
+    case 'ellipse': {
+      const r = Math.hypot(u / w, v / h), g = Math.hypot(u / (w * w), v / (h * h));
+      return r < 1e-6 ? Math.min(w, h) : (1 - r) * r / Math.max(g, 1e-9);
+    }
+    case 'rounded': {
+      const R = FR.S * 0.25, a = u - (w - R), b = v - (h - R);
+      return a > 0 && b > 0 ? R - Math.hypot(a, b) : Math.min(w - u, h - v);
+    }
+    case 'hexagon': {
+      const R = Math.min(w, h * 2 / Math.sqrt(3)), k = Math.sqrt(3) / 2;
+      return Math.min(R * k - v, R * k - (u * k + v / 2));
+    }
+    case 'diamond': return (1 - u / w - v / h) / Math.hypot(1 / w, 1 / h);
+    case 'octagon': { const R = Math.min(w, h); return R - Math.max(u, v, (u + v) / Math.SQRT2); }
+    case 'arch': {
+      const R = Math.min(w, h * 1.2), top = y - (FR.cy - h + R);
+      return top < 0 ? R - Math.hypot(u, top) : Math.min(R - u, h - (y - FR.cy));
+    }
+    default: return Math.min(w - u, h - v);
+  }
+}
+
+// The frame's edge, d in from it, as a closed ring of points.
+function frameOutline(d) {
+  const out = [], { cx, cy } = FR, n = 1440;
+  const reach = 2 * Math.hypot(FR.hw, FR.hh);
+  for (let q = 0; q <= n; q++) {
+    const a = 2 * Math.PI * q / n, c = Math.cos(a), s = Math.sin(a);
+    let lo = 0, hi = reach;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (inFrame(cx + m * c, cy + m * s) >= d) lo = m; else hi = m; }
+    out.push([cx + lo * c, cy + lo * s]);
+  }
+  return out;
+}
+
+// A stroke kept where it lies half its pen's nib inside the frame; the places it leaves and
+// enters are found by halving.
+function emitFramed(xs, ys, n) {
+  if (n < 2) return;
+  const d = penW(PEN) / 2;
+  let rx = [], ry = [];
+  const flush = () => { if (rx.length >= 2) emitBox(rx, ry, rx.length); rx = []; ry = []; };
+  const edge = (ax, ay, bx, by) => {      // from a place inside to one that is not
+    for (let i = 0; i < 18; i++) {
+      const mx = (ax + bx) / 2, my = (ay + by) / 2;
+      if (inFrame(mx, my) >= d) { ax = mx; ay = my; } else { bx = mx; by = my; }
+    }
+    rx.push(ax); ry.push(ay);
+  };
+  let was = inFrame(xs[0], ys[0]) >= d;
+  if (was) { rx.push(xs[0]); ry.push(ys[0]); }
+  for (let i = 1; i < n; i++) {
+    const x0 = xs[i - 1], y0 = ys[i - 1], dx = xs[i] - x0, dy = ys[i] - y0;
+    const m = Math.max(1, Math.ceil(Math.hypot(dx, dy) / FRAME_STEP));
+    let px = x0, py = y0;
+    for (let q = 1; q <= m; q++) {
+      const x = q === m ? xs[i] : x0 + dx * q / m, y = q === m ? ys[i] : y0 + dy * q / m;
+      const now = inFrame(x, y) >= d;
+      if (now && !was) edge(x, y, px, py);
+      else if (!now && was) { edge(px, py, x, y); flush(); }
+      if (now && q === m) { rx.push(x); ry.push(y); }
+      was = now; px = x; py = y;
+    }
+  }
+  flush();
+}
+
+function emitBox(xs, ys, n) {
   if (n < 2 || SINK.ink.length > MAX_STROKES) return;
   const A = AREAS[PEN];
   if (A.w <= 0 || A.h <= 0) return;
@@ -4217,15 +4326,22 @@ function emitFlat(xs, ys, n) {
 ////////////////////////////////////////////////////////////////////////////////////////
 // Everything, in order
 
-// A line round the picture, on the edge the lines are cut at.
+// A line round the picture, on the edge the lines are cut at: the margin box, or the frame.
 function borderLines() {
   if (settings.border === 'none') return;
   PEN = penIdx(settings.borderPen); LAY = L_BORDER;
   const A = AREAS[PEN], nib = penW(PEN);
   const box = d => {
-    if (A.w - 2 * d <= 0 || A.h - 2 * d <= 0) return;
-    emit([A.x0 + d, A.x1 - d, A.x1 - d, A.x0 + d, A.x0 + d],
-         [A.y0 + d, A.y0 + d, A.y1 - d, A.y1 - d, A.y0 + d], 5);
+    if (!FR.on) {
+      if (A.w - 2 * d <= 0 || A.h - 2 * d <= 0) return;
+      emit([A.x0 + d, A.x1 - d, A.x1 - d, A.x0 + d, A.x0 + d],
+           [A.y0 + d, A.y0 + d, A.y1 - d, A.y1 - d, A.y0 + d], 5);
+      return;
+    }
+    // every 0.25° round the middle: no corner of the ring turns by anything like 20°
+    const P = frameOutline(nib / 2 + d), xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+    for (let i = 0; i < xs.length; i++) { xs[i] = clamp(xs[i], A.x0, A.x1); ys[i] = clamp(ys[i], A.y0, A.y1); }
+    emit(xs, ys, simplify(xs, ys, xs.length, 0.01));
   };
   box(0);
   if (settings.border === 'double') box(Math.max(1.5, 3 * nib));
@@ -4280,6 +4396,9 @@ function buildShapes() {
   area = drawArea();
   if (area.w < 2 || area.h < 2) return null;
   const s = settings, coarse = !!drag || busy;
+  FR.on = s.frame !== 'rectangle' && FRAMES.includes(s.frame);
+  FR.cx = (area.x0 + area.x1) / 2; FR.cy = (area.y0 + area.y1) / 2;
+  FR.hw = area.w / 2; FR.hh = area.h / 2; FR.S = Math.min(FR.hw, FR.hh);
   ensureNoise();
   ensureField(coarse);
   ensureCloth(coarse);
@@ -5099,8 +5218,10 @@ function wetOrder(pts, off, ids, nib, dry, startX, startY, V) {
   const gw = Math.ceil((x1 - x0) / c) + 1, gh = Math.ceil((y1 - y0) / c) + 1;
 
   // The middle of a stroke is put down in the spots it runs through; another stroke is over
-  // it when one of five places across its own width, out to 0.85 of a nib, falls on them.
-  const step = c * 0.9, A = [0, -0.45 * nib, 0.45 * nib, -0.85 * nib, 0.85 * nib];
+  // it when a place across its own width falls on them: out to the nib's half plus the wet
+  // zone's half — the zone `V.zone` lines wide, so at 1 two lines may just touch.
+  const step = c * 0.9, reachW = (V.zone + 1) / 2 * nib, m = Math.ceil(reachW / Math.min(0.45 * nib, c)), A = [];
+  for (let j = -m; j <= m; j++) A.push(reachW * j / m);
   const stamp = (g, fn) => {
     let run = 0, next = 0;
     for (let k = off[g]; k < off[g + 1] - 1; k++) {
@@ -5130,7 +5251,7 @@ function wetOrder(pts, off, ids, nib, dry, startX, startY, V) {
         const ux = dx / L, uy = dy / L;
         for (; next <= run + L && next <= len[i] - tip + 1e-9; next += step) {
           const t = next - run, px = x + ux * t - x0, py = y + uy * t - y0;
-          for (let a = 0; a < 5; a++) {
+          for (let a = 0; a < A.length; a++) {
             const qx = (px - uy * A[a]) / c | 0, qy = (py + ux * A[a]) / c | 0;
             if (qx >= 0 && qy >= 0 && qx < gw && qy < gh) fn(qy * gw + qx);
           }
@@ -5315,7 +5436,7 @@ function wetTask() {
   return { pts: built.pts, off: built.off, ink: built.ink, lay: built.lay, guides: L_GUIDES,
            nibs: penOrder().map(penW), dry: settings.dryTime, wet: wetOn(), optimise: settings.optimiseOrder,
            V: { lift: PEN_CYCLE_S, draw: DRAW_SPEED, travel: TRAVEL_SPEED,
-                cells: WET_CELLS, coats: WET_COATS },
+                cells: WET_CELLS, coats: WET_COATS, zone: clamp(settings.wetZone, 0.5, 6) },
            solid: solidOn() ? { step: PASS_STEP, depth: settings.solidDepth, layers: SOLID_LAYERS,
                                 cells: SOLID_CELLS, res: SOLID_RES, bias: SOLID_BIAS,
                                 smooth: SOLID_SMOOTH, tol: SOLID_TOL, least: SOLID_LEAST } : null };
@@ -5412,6 +5533,10 @@ function drawSheet(ctx, s, guides) {
   }
 }
 
+// Inks show through one another — red over black goes darker, not red — on light paper only:
+// on black there is nothing for them to darken.
+function inksMix() { return settings.inkMix && luma(settings.paperColor) > 0.2; }
+
 // As the pen will draw it: every stroke from the end it is entered at, and the hops the
 // pen stays down over drawn too.
 function drawStrokes(ctx, s) {
@@ -5419,6 +5544,7 @@ function drawStrokes(ctx, s) {
   const { order, flip } = plan;
   ctx.save();
   ctx.scale(s, s);
+  if (inksMix()) ctx.globalCompositeOperation = 'multiply';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   let t = 0;
@@ -5504,11 +5630,12 @@ precision highp float;
 uniform sampler2D uNear;
 uniform vec3 uCol;
 uniform float uThin;
+uniform float uMix;
 out vec4 o;
 void main() {
   float cov = (1.0 - dot(texelFetch(uNear, ivec2(gl_FragCoord.xy), 0), vec4(0.25))) * uThin;
   if (cov <= 0.0) discard;
-  o = vec4(uCol * cov, cov);
+  o = uMix > 0.5 ? vec4(mix(vec3(1.0), uCol, cov), 1.0) : vec4(uCol * cov, cov);
 }`;
 
 function glsMake() {
@@ -5557,7 +5684,8 @@ function glsMake() {
       data: new Float32Array(4 * 65536), lost: false,
       uSize: gl.getUniformLocation(seg, 'uSize'), uScale: gl.getUniformLocation(seg, 'uScale'),
       uHalf: gl.getUniformLocation(seg, 'uHalf'), uNear: gl.getUniformLocation(ink, 'uNear'),
-      uCol: gl.getUniformLocation(ink, 'uCol'), uThin: gl.getUniformLocation(ink, 'uThin') };
+      uCol: gl.getUniformLocation(ink, 'uCol'), uThin: gl.getUniformLocation(ink, 'uThin'),
+      uMix: gl.getUniformLocation(ink, 'uMix') };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); G.lost = true; drawPreview(); });
     const sheet = document.getElementById('sheet');
     if (sheet) sheet.insertBefore(canvas, OVERLAY && OVERLAY.parentNode === sheet ? OVERLAY : null);
@@ -5616,7 +5744,9 @@ function glStrokes(w, h, k) {
   }
   gl.viewport(0, 0, w, h);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.clearColor(0, 0, 0, 0);
+  // inks through one another: the paper first, and every pen's ink multiplies what is there
+  const mix = inksMix(), pc = hexRgb(settings.paperColor).map(c => c / 255);
+  if (mix) gl.clearColor(pc[0], pc[1], pc[2], 1); else gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.bindBuffer(gl.ARRAY_BUFFER, G.buf);
   gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n * 4), gl.STREAM_DRAW);
@@ -5646,8 +5776,9 @@ function glStrokes(w, h, k) {
     gl.uniform3fv(G.uCol, hexRgb(penCol(r.id)).map(c => c / 255));
     // a pen finer than a pixel is drawn a pixel wide, as faint as it is fine
     gl.uniform1f(G.uThin, Math.min(1, penW(r.id) * k));
+    gl.uniform1f(G.uMix, mix ? 1 : 0);
     gl.blendEquation(gl.FUNC_ADD);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (mix) gl.blendFunc(gl.ZERO, gl.SRC_COLOR); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(G.inkVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // the next pen clears the same texture: some cards would clear it before this ink has
@@ -5670,6 +5801,11 @@ function drawGuides(ctx) {
   ctx.lineWidth = 0.3;
   ctx.setLineDash([1.5, 1.5]);
   ctx.strokeRect(area.x0, area.y0, area.w, area.h);
+  if (FR.on) {
+    ctx.beginPath();
+    frameOutline(0).forEach(([x, y], q) => q ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.stroke();
+  }
   ctx.setLineDash([]);
   // what lies on the flat picture is shown where it has gone on the cloth
   const at = (x, y) => {
@@ -5939,6 +6075,7 @@ function attachKeys() {
       case '-': case '_': zoomAbout(1 / 1.1, null); break;
       case '0': resetView(); break;
       case 'x': case 'X': s.cropMarks = !s.cropMarks; refreshControls(); update(); break;
+      case 'd': case 'D': surprise(); break;
       case 'k': case 'K': s.cloth = !s.cloth; refreshControls(); update(); setClothTool(clothTool); break;
       case 'n':
         if (s.terrain && s.cloth) s.terrain = 0;
@@ -5984,10 +6121,10 @@ function syncVisibility() {
   const s = settings;
   const show = (keys, on) => { for (const k of keys) setVisible(k, on); };
   setVisible('orientation', s.paper !== 'custom');
-  show(['customW', 'customH'], s.paper === 'custom');
+  show(['customW', 'customH', 'customUnit', 'customPresets'], s.paper === 'custom');
   show(['cropMarkAt', 'cropMarkGap'], s.cropMarks);
   show(['wetSafe'], s.optimiseOrder);
-  show(['dryTime'], s.optimiseOrder && s.wetSafe);
+  show(['dryTime', 'wetZone'], s.optimiseOrder && s.wetSafe);
   syncToolbar();
   setVisible('borderPen', s.border !== 'none');
 
@@ -6096,6 +6233,49 @@ function addSeedField(parent) {
   });
 }
 
+// The custom sheet, typed in mm or in cm, with a unit after the number if wanted; kept in mm.
+const sizeShowers = [];
+
+function addSizeFields(sec) {
+  addSelect(sec, 'Custom size in', 'customUnit', Object.keys(UNITS), () => { for (const f of sizeShowers) f(); syncUrl(); });
+  for (const [key, label] of [['customW', 'Width'], ['customH', 'Height']]) {
+    const field = createDiv('').parent(sec).class('field');
+    fieldDivs[key] = field;
+    const lab = createSpan(label).parent(field).class('label');
+    const inp = createInput('').parent(field);
+    inp.attribute('type', 'text');
+    inp.attribute('inputmode', 'decimal');
+    const showIt = () => {
+      const u = UNITS[settings.customUnit] || 1;
+      lab.html(`${label} (${settings.customUnit})`);
+      inp.value(String(+(settings[key] / u).toFixed(2)));
+    };
+    bind(key, showIt);
+    sizeShowers.push(showIt);
+    showIt();
+    inp.changed(() => {
+      const raw = inp.value().trim().toLowerCase().replace(',', '.');
+      const m = /(mm|cm|m|in|")\s*$/.exec(raw);
+      const u = m ? { mm: 1, cm: 10, m: 1000, in: 25.4, '"': 25.4 }[m[1]] : UNITS[settings.customUnit] || 1;
+      const v = parseNum(m ? raw.slice(0, m.index) : raw);
+      if (v === null || v <= 0) { showIt(); return; }
+      settings[key] = clamp(+(v * u).toFixed(2), 20, 5000);
+      showIt();
+      resizeForPaper();
+    });
+  }
+  const row = createDiv('').parent(sec).class('btn-row');
+  fieldDivs.customPresets = row;
+  for (const [name, w, h] of [['50×70 cm', 500, 700], ['50×50 cm', 500, 500], ['30×30 cm', 300, 300], ['10×15 cm', 100, 150], ['100×70 cm', 1000, 700]]) {
+    createButton(name).parent(row).class('inline-btn').mousePressed(() => {
+      settings.customW = w; settings.customH = h;
+      for (const f of sizeShowers) f();
+      resizeForPaper();
+    });
+  }
+  addNote(sec, 'Type a number in the unit chosen, or put the unit after it: <b>58 cm</b>, <b>120 mm</b>, <b>24 in</b>.');
+}
+
 function addTextField(parent, labelText, key, hint, onInput) {
   const field = createDiv('').parent(parent).class('field');
   fieldDivs[key] = field;
@@ -6140,7 +6320,7 @@ function buildControls() {
     '<div><kbd>shift</kbd>+<kbd>drag</kbd> turn the lines · <kbd>alt</kbd>+<kbd>drag</kbd> their middle</div>' +
     '<div><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> slide the picture 1 mm, with <kbd>shift</kbd> 10 · <kbd>+</kbd><kbd>−</kbd> enlarge it</div>' +
     '<div><kbd>S</kbd> next scene, <kbd>shift</kbd>+<kbd>S</kbd> back · <kbd>C</kbd> carrier · <kbd>F</kbd> picture · <kbd>I</kbd> ink · <kbd>E</kbd> echo (with <kbd>shift</kbd> back)</div>' +
-    '<div><kbd>X</kbd> cut guides · <kbd>G</kbd> guides · <kbd>R</kbd> new seed · <kbd>[</kbd> <kbd>]</kbd> step it</div>' +
+    '<div><kbd>D</kbd> the dice · <kbd>X</kbd> cut guides · <kbd>G</kbd> guides · <kbd>R</kbd> new seed · <kbd>[</kbd> <kbd>]</kbd> step it</div>' +
     '<div><kbd>N</kbd> a landscape of simplex noise under the picture · <kbd>shift</kbd>+<kbd>N</kbd> another one</div>' +
     '<div><kbd>K</kbd> cloth · <kbd>T</kbd> next tool on it, named over the sheet (<kbd>shift</kbd> back) · <kbd>U</kbd> undo · <kbd>Delete</kbd> what is under the cursor · <kbd>Esc</kbd> no tool</div>' +
     '<div>with a tool: <kbd>drag</kbd> shape · <kbd>wheel</kbd> deeper · <kbd>shift</kbd>+<kbd>wheel</kbd> wider · right-click remove</div>');
@@ -6163,8 +6343,10 @@ function buildControls() {
     sceneSel.elt.selectedIndex = 0;
     sceneSel.elt.blur();
   });
-  addNote(sec, '<b>S</b> steps through the scenes. The ones with a photo want one loaded under ' +
-    '<b>The picture</b>.');
+  addNote(sec, '<b>S</b> steps through the scenes. The sheet, the pens and the seed stay as they are, ' +
+    'unless a scene names its own. The ones with a photo want one loaded under <b>The picture</b>.');
+  createButton('Roll the dice').parent(sec).mousePressed(surprise);
+  addNote(sec, 'A picture rolled at random, within what keeps it a sheet of swelling lines. <b>D</b>.');
   addSeedField(sec);
 
   sec = addSection(root, 'Lines');
@@ -6537,19 +6719,23 @@ function buildControls() {
     'A little off 100 gives slow bands across the sheet.');
 
   sec = addSection(root, 'Pens');
-  addNote(sec, 'Five pens of the drawer; each layer picks one by number — the echo under ' +
-    '<b>Echo</b>. Changing the kind sets its colour and a usual width.');
+  addNote(sec, 'Six pens of the drawer — black and red, at the nibs there are; each layer picks one by number — ' +
+    'the echo under <b>Echo</b>. Changing the kind sets its colour and a usual width, the buttons under the ' +
+    'width set a nib.');
   addPenSelect(sec, 'Lines', 'linePen', 'The cut guides are dotted with this pen too.');
   addPenSelect(sec, 'Border', 'borderPen');
   addNote(sec, 'The cloth\'s back and its edge pick theirs under <b>Cloth</b>.');
+  addCheckbox(sec, 'Preview inks through one another', 'inkMix', () => { drawPreview(); syncUrl(); });
+  addNote(sec, 'Red over black comes out darker, as on paper. On black paper the inks lie over one another.');
   for (let i = 0; i < SLOTS; i++) addPenSlot(sec, i);
 
   sec = addSection(root, 'Paper');
   addSelect(sec, 'Size', 'paper', PAPERS, () => { syncVisibility(); resizeForPaper(); });
   addSelect(sec, 'Orientation', 'orientation', ['landscape', 'portrait'], resizeForPaper);
-  addSlider(sec, 'Width (mm)', 'customW', 20, 2000, 1, '', resizeForPaper);
-  addSlider(sec, 'Height (mm)', 'customH', 20, 2000, 1, '', resizeForPaper);
+  addSizeFields(sec);
   addSlider(sec, 'Margin (mm)', 'margin', 0, 150, 1, 'The picture is the sheet less the margin.');
+  addSelect(sec, 'Picture cut to', 'frame', FRAMES, resync,
+    'Every line stops half its nib inside the shape; the border, if there is one, runs round it.');
   addSelect(sec, 'Paper', 'paperTone', TONES, () => {
     if (PAPER_TONES[settings.paperTone]) {
       settings.paperColor = PAPER_TONES[settings.paperTone];
@@ -6576,6 +6762,8 @@ function buildControls() {
   addSlider(sec, 'Ink is wet for (s)', 'dryTime', 10, 1800, 10,
     'Strokes that lie on one another are drawn at least this long apart, in coats, and the pen ' +
     'works elsewhere meanwhile. Another program that sorts the lines would undo it.', reorder);
+  addSlider(sec, 'Wet round a line (× its width)', 'wetZone', 1, 4, 0.1,
+    'The damp paper round a fresh line counts as wet too: a stroke that only comes near it waits as well.', reorder);
   addCheckbox(sec, 'Follow the sliders live', 'liveUpdate', () => syncUrl());
   addCheckbox(sec, 'Show the margin, the middle and the cut guides', 'showGuides', () => { drawPreview(); syncUrl(); });
   createButton('Download SVG [everything]').parent(sec).class('primary')
@@ -6830,19 +7018,84 @@ function setVisible(key, on) {
   if (fieldDivs[key]) fieldDivs[key].style('display', on ? '' : 'none');
 }
 
-// A scene is the whole picture, but not how the sheet is to be cut out or put out: the cut
-// guides and the output switches stay as they are.
-const SCENE_KEEPS = ['cropMarks', 'cropMarkAt', 'cropMarkGap', 'optimiseOrder', 'joinStrokes', 'wetSafe', 'dryTime', 'liveUpdate',
-  'showGuides', 'pngDpi'];
+// A scene is the whole picture, but the sheet, the pens, the seed and how it is put out stay
+// as they are — unless the scene names one of them itself, as the markers on black paper do.
+const SCENE_KEEPS = ['paper', 'orientation', 'customUnit', 'customW', 'customH', 'margin', 'paperTone', 'paperColor',
+  'border', 'cropMarks', 'cropMarkAt', 'cropMarkGap', 'inkMix', 'optimiseOrder', 'joinStrokes', 'wetSafe', 'dryTime',
+  'wetZone', 'liveUpdate', 'showGuides', 'pngDpi', 'seed', 'linePen', 'echoPen', 'borderPen', 'backPen', 'edgePen',
+  'contourPen'];
+for (let i = 1; i <= SLOTS; i++) SCENE_KEEPS.push(`pen${i}Kind`, `pen${i}W`, `pen${i}Col`);
+
+function keptForScene(own) {
+  const kept = {};
+  for (const k of SCENE_KEEPS) if (!(own && k in own)) kept[k] = settings[k];
+  return kept;
+}
 
 function applyScene(sc) {
-  const kept = {};
-  for (const k of SCENE_KEEPS) kept[k] = settings[k];
+  const kept = keptForScene(sc.s);
   Object.assign(settings, DEFAULTS, sc.s || {}, kept);
   if (!('orientation' in (sc.s || {}))) turnToPhoto();
   lastScene = sc.label;
   refreshControls();
   resizeForPaper();
+}
+
+// A picture rolled at random, within what keeps it a sheet of swelling lines: no photo, no
+// cloth, no land — those are slow and want a hand.
+function surprise() {
+  const s = settings, kept = keptForScene(null);
+  const R = Math.random, pick = l => l[Math.floor(R() * l.length)], between = (a, b) => a + (b - a) * R();
+  const some = (p, v, none = 0) => R() < p ? v : none;
+  Object.assign(s, DEFAULTS, kept);
+  s.seed = Math.floor(R() * 100000);
+  s.carrier = pick(['lines', 'lines', 'lines', 'rings', 'rays', 'spiral']);
+  s.source = pick(['pillows', 'pillows', 'blobs', 'noise', 'noise', 'ripples', 'formula', 'word']);
+  s.pitch = +between(2.2, 6).toFixed(1);
+  s.angle = s.carrier === 'lines' ? pick([0, 0, 90, 45, -30, Math.round(between(-90, 90))]) : 0;
+  s.arms = s.carrier === 'spiral' ? pick([1, 1, 2, 3]) : 1;
+  s.centreX = s.carrier === 'lines' ? 0 : Math.round(between(-40, 40));
+  s.centreY = s.carrier === 'lines' ? 0 : Math.round(between(-40, 40));
+  s.wide = Math.round(between(75, 96));
+  s.thin = some(0.3, Math.round(between(2, 15)));
+  s.curve = Math.round(between(70, 160));
+  s.lean = some(0.3, Math.round(between(-120, 120)));
+  s.bulge = some(0.25, Math.round(between(-300, 300) / 5) * 5);
+  s.waveAmp = some(0.25, +between(-6, 6).toFixed(1));
+  s.waveLen = Math.round(between(30, 200));
+  s.waveShift = some(0.5, Math.round(between(-20, 20)));
+  s.wobble = some(0.2, +between(0.2, 2).toFixed(2));
+  s.ink = pick(['solid', 'solid', 'solid', 'fan', 'outline', 'zigzag', 'wave', 'ladder', 'rungs']);
+  s.cols = Math.round(between(2, 6));
+  s.rows = Math.round(between(1, 5));
+  s.uneven = Math.round(between(20, 80));
+  s.stagger = some(0.3, 50);
+  s.pillowDark = Math.round(between(45, 80));
+  s.ground = Math.round(between(55, 85));
+  s.blobs = Math.round(between(4, 20));
+  s.blobSize = Math.round(between(15, 40));
+  s.noiseScale = Math.round(between(20, 80));
+  s.noiseWarp = some(0.4, Math.round(between(30, 150)));
+  s.rippleLen = Math.round(between(25, 90));
+  s.rippleSources = Math.round(between(1, 4));
+  const f = FORMULAS.filter(x => x.f);
+  s.fnExpr = pick(f).f;
+  s.word = pick(['OP', 'ART', 'INK', 'LINE', 'WAVE', 'SWELL']);
+  s.invert = R() < 0.15;
+  s.bands = some(0.15, Math.round(between(2, 6)));
+  s.echo = pick(['none', 'none', 'patches', 'patches', 'everywhere', 'tone band', 'every n-th line', 'disc']);
+  s.echoShare = Math.round(between(12, 40));
+  s.echoReplace = R() < 0.7;
+  s.echoInk = pick(['solid', 'solid', 'hairline', 'zigzag', 'outline']);
+  s.echoLean = some(0.3, Math.round(between(-80, 80)));
+  s.echoAdd = some(0.3, Math.round(between(0, 20)));
+  s.echoEvery = Math.round(between(2, 6));
+  s.echoX = Math.round(between(-40, 40));
+  s.echoY = Math.round(between(-40, 40));
+  s.echoR = Math.round(between(25, 60));
+  lastScene = '';
+  refreshControls();
+  update();
 }
 
 function resetAll() {
@@ -6916,7 +7169,7 @@ function addSelect(parent, labelText, key, options, onChange, hint) {
   return sel;
 }
 
-// A select of the five pens, by number, each named for what it is now.
+// A select of the six pens, by number, each named for what it is now.
 function addPenSelect(parent, labelText, key, hint) {
   const field = createDiv('').parent(parent).class('field');
   fieldDivs[key] = field;
@@ -6990,6 +7243,15 @@ function addPenSlot(parent, i) {
     update();
   });
   addSlider(box, 'Width (mm)', k + 'W', 0.05, 20, 0.05, '', () => { refreshPenSelects(); update(); });
+  const nibs = createDiv('').parent(box).class('btn-row nibs');
+  for (const w of NIBS) {
+    createButton(String(w)).parent(nibs).class('inline-btn').mousePressed(() => {
+      settings[k + 'W'] = w;
+      setters[k + 'W'](w);
+      refreshPenSelects();
+      update();
+    });
+  }
   addColor(box, 'Colour', k + 'Col');
 }
 
