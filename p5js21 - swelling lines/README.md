@@ -51,7 +51,11 @@ repository root run `python3 -m http.server 8000` and open
    turned over and a twisted ribbon — five on a landscape of simplex noise: pillows on
    rolling hills, a slanted projector over mountains, a terraced island with red contour
    lines, swirled dunes under a projector at a point, stripes on a cloth over craters — or
-   set it up in the panel.
+   set it up in the panel. A scene changes the picture only: the sheet, the pens, the seed
+   and the output switches stay as they are, unless the scene names its own (the markers on
+   black paper bring their paper and their pens). **Roll the dice** (<kbd>D</kbd>) rolls a
+   picture at random — a carrier, a picture, an ink, an echo, the bending — within what keeps
+   it a sheet of swelling lines; no photo, cloth or land.
    Each section folds away under its heading.
 2. **Drag** on the sheet to slide the picture under the lines; the **wheel** enlarges it
    about the cursor and <kbd>0</kbd> puts it back. **Shift-drag** (or a right-drag) turns
@@ -59,7 +63,7 @@ repository root run `python3 -m http.server 8000` and open
    keys slide the picture by 1 mm, or 10 with <kbd>shift</kbd>; <kbd>+</kbd> <kbd>−</kbd>
    enlarge it. <kbd>S</kbd> steps through the scenes, <kbd>C</kbd> through the carriers,
    <kbd>F</kbd> through the pictures, <kbd>I</kbd> through the inks, <kbd>E</kbd> through
-   the echoes; <kbd>X</kbd> switches the cut guides, <kbd>G</kbd> shows the margin, the
+   the echoes; <kbd>D</kbd> rolls the dice, <kbd>X</kbd> switches the cut guides, <kbd>G</kbd> shows the margin, the
    middle and where the cut guides stand, <kbd>R</kbd> rolls a seed, <kbd>[</kbd>
    <kbd>]</kbd> step it. <kbd>N</kbd> puts a landscape of simplex noise under the picture
    (and takes it away), <kbd>shift</kbd>+<kbd>N</kbd> makes another one.
@@ -79,8 +83,13 @@ repository root run `python3 -m http.server 8000` and open
    the cloth's edge or the contour lines alone. **Download PNG** saves the preview. **Copy link** puts every setting in the
    clipboard as a URL — all but a loaded photograph, which has to be loaded again.
 
-The paper is any of A0–A5 and B0–B5, either way round, or **custom**. The picture is the
-sheet less the **Margin**. Everything is in millimetres, and the SVG is the sheet at 1:1.
+The paper is any of A0–A6 and B0–B6, either way round, or **custom**: its width and height
+typed in mm or in cm (**Custom size in**), or with the unit after the number — `58 cm`,
+`120 mm`, `24 in` — and a row of ready sizes (50×70, 50×50, 30×30, 10×15 and 100×70 cm). It
+is kept in millimetres whatever it was typed in. The picture is the sheet less the
+**Margin**, and **Picture cut to** gives it a shape: a rectangle, a rounded one, a disc, an
+ellipse, a hexagon, an octagon, a diamond or an arch. Everything is in millimetres, and the
+SVG is the sheet at 1:1.
 
 ## How it is made
 
@@ -406,13 +415,23 @@ What it costs, and how it is kept quick:
 
 ### Pens
 
-Five pens of the drawer — rapidographs in black and red, ink markers in red, silver and
-white — each a kind, a width and a colour. The lines, the echo and the border pick one by
-number. Every pen is clipped to the margin box less half its own nib.
+Six pens of the drawer — rapidographs, black and red, at 0.35, 1 and 0.25 mm by default —
+each a kind, a width and a colour; the buttons under the width set one of the nibs there are
+(0.25, 0.35, 0.5, 1 mm). Other colours and the markers (red, silver, white) can still be
+picked as kinds; no default and no scene on white paper counts on the markers. The lines,
+the echo and the border pick one by number. Every pen is clipped to the margin box less half
+its own nib, and, when the picture is cut to a shape, to that shape less half its nib: a
+stroke stops where it leaves it, the place found by halving.
+
+**Preview inks through one another** (on) multiplies each pen's ink over what is already on
+the sheet, so red over black comes out darker, as it does on paper. On dark paper it does
+nothing — the inks lie over one another.
 
 ### Paper and cut guides
 
-A **Border** is a line, or two, round the picture, on the edge the lines are cut at.
+A **Border** is a line, or two, round the picture, on the edge the lines are cut at — the
+margin box, or the shape the picture is cut to, a ring of points every quarter of a degree
+round its middle.
 
 **Cut guide dots** are for trimming the plot on a guillotine: a dot in every corner, and
 each side split evenly so that no two dots are further apart than **Most between two dots**
@@ -454,6 +473,9 @@ then keeps the way through the air short:
 
 - The strokes are sorted into **coats**; no two strokes of a coat touch. A coat is drawn whole,
   nearest stroke first, before the next.
+- A stroke counts as over wet ink when it comes within **Wet round a line** (2 × its width,
+  1–4) of it: the damp paper round a fresh line takes ink badly too, so a stroke that only
+  comes near waits as well. At 1 two lines may just touch.
 - A stroke over ink younger than **Ink is wet for** (120 s) is left for later. The smallest
   coats go first, and while nothing of theirs is dry the pen works on the big ones elsewhere.
 - When everything left lies on wet ink the stroke whose ink dries soonest is drawn all the
