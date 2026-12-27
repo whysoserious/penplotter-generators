@@ -103,6 +103,6 @@ all at 0.35 mm.
 
 ## Time
 
-The default A3 sheet has about 4 800 strokes and 120 m of line. It takes a little more than one hour
+The default A3 sheet has about 5 000 strokes and 120 m of line. It takes a little more than one hour
 to plot. The page makes it in about half a second. An A3 sheet with 7 mm cells (1 900 figures)
 takes 2 to 4 seconds.
