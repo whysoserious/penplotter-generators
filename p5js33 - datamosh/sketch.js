@@ -1782,18 +1782,19 @@ function bustPicture() {
     // the head is turned on the neck, the shoulders are not
     const y1 = Y * cp - Z * sp, z1 = Y * sp + Z * cp, x = X * cy - z1 * sy, z = X * sy + z1 * cy, y = y1, ax = Math.abs(x);
     let d = ell(x, y - 0.27, z + 0.1, 0.74, 0.83, 0.92);
-    d = smin(d, ell(x, y + 0.42, z - 0.2, 0.47, 0.62, 0.55), 0.35);
+    d = smin(d, ell(x, y + 0.27, z - 0.2, 0.5, 0.52, 0.56), 0.35);
+    d = smin(d, cap(ax, y, z, 0.47, -0.3, 0.02, 0.15, -0.63, 0.52, 0.12, 0.13), 0.22);
     d = smin(d, ell(ax - 0.36, y + 0.16, z - 0.53, 0.2, 0.22, 0.2), 0.25);
-    d = smin(d, cap(ax, y, z, 0.1, 0.23, 0.79, 0.44, 0.24, 0.62, 0.075, 0.06), 0.14);
+    d = smin(d, cap(ax, y, z, 0.1, 0.23, 0.79, 0.46, 0.2, 0.58, 0.075, 0.07), 0.2);
     d = -smin(-d, ell(ax - 0.27, y - 0.06, z - 0.93, 0.19, 0.12, 0.2), 0.12);
-    d = smin(d, ell(ax - 0.27, y - 0.045, z - 0.62, 0.135, 0.115, 0.135), 0.03);
+    d = smin(d, ell(ax - 0.27, y - 0.05, z - 0.62, 0.155, 0.125, 0.145), 0.03);
     d = smin(d, cap(ax, y, z, 0.27 - 0.13, 0.12, 0.71, 0.27 + 0.13, 0.1, 0.65, 0.025, 0.025), 0.05);
-    d = smin(d, cap(x, y, z, 0, 0.2, 0.8, 0, -0.17, 1.02, 0.06, 0.085), 0.1);
-    d = smin(d, ell(ax - 0.085, y + 0.2, z - 0.87, 0.065, 0.055, 0.09), 0.05);
-    d = smin(d, ell(x, y + 0.45, z - 0.72, 0.19, 0.045, 0.11), 0.05);
-    d = smin(d, ell(x, y + 0.55, z - 0.7, 0.15, 0.052, 0.11), 0.04);
-    d = Math.max(d, -(Math.max(ell(x, y + 0.497, z - 0.82, 0.21, 0.012, 0.1), -9)));
-    d = smin(d, ell(x, y + 0.8, z - 0.55, 0.2, 0.16, 0.16), 0.16);
+    d = smin(d, cap(x, y, z, 0, 0.2, 0.8, 0, -0.16, 0.99, 0.065, 0.1), 0.12);
+    d = smin(d, ell(ax - 0.1, y + 0.19, z - 0.86, 0.075, 0.065, 0.1), 0.09);
+    d = smin(d, ell(x, y + 0.385, z - 0.74, 0.21, 0.045, 0.11), 0.05);
+    d = smin(d, ell(x, y + 0.475, z - 0.72, 0.17, 0.052, 0.11), 0.04);
+    d = Math.max(d, -(Math.max(ell(x, y + 0.428, z - 0.84, 0.22, 0.012, 0.1), -9)));
+    d = smin(d, ell(x, y + 0.67, z - 0.6, 0.2, 0.14, 0.16), 0.16);
     d = smin(d, ell(ax - 0.71, y + 0.02, z + 0.05, 0.07, 0.19, 0.13), 0.06);
     // hair in curls
     const hair = ell(x, y - 0.38, z + 0.2, 0.85, 0.84, 0.95);
@@ -1802,14 +1803,14 @@ function bustPicture() {
       const curl = 0.055 * Math.sin(x * 15 + 2 * Math.sin(y * 7)) * Math.sin(y * 15 + 2 * Math.sin(z * 6)) + 0.03 * Math.sin(z * 17 + x * 6);
       d = smin(d, Math.max(hair + curl, -line * 0.8), 0.05);
     }
-    d = smin(d, cap(X, Y, Z, 0, -0.6, -0.12, 0.05, -1.75, -0.3, 0.4, 0.46), 0.18);
-    return smin(d, ell(X, Y + 2.35, Z + 0.3, 1.75, 0.78, 0.72), 0.45);
+    d = smin(d, cap(X, Y, Z, 0, -0.5, -0.14, 0.03, -1.5, -0.3, 0.43, 0.48), 0.12);
+    return smin(d, ell(X, Y + 2.12, Z + 0.3, 2.05, 0.8, 0.75), 0.4);
   };
   const lx = -0.62, ly = 0.6, lz = 0.5, top = 1.42, unit = 3.2 / H;
   for (let j = 0, p = 0; j < H; j++) for (let i = 0; i < W; i++, p += 4) {
     const X = (i - W / 2) * unit, Y = top - j * unit;
     let z = 1.6, hit = false;
-    for (let k = 0; k < 70 && z > -1.5; k++) { const d = f(X, Y, z); if (d < 0.003) { hit = true; break; } z -= d * 0.75; }
+    for (let k = 0; k < 140 && z > -1.5; k++) { const d = f(X, Y, z); if (d < 0.003) { hit = true; break; } z -= d * 0.75; }
     let v = 1;
     if (hit) {
       const e = 0.006, nx = f(X + e, Y, z) - f(X - e, Y, z), ny = f(X, Y + e, z) - f(X, Y - e, z), nz = f(X, Y, z + e) - f(X, Y, z - e), l = Math.hypot(nx, ny, nz) || 1;
